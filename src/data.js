@@ -223,11 +223,11 @@
   };
 
   DC.THEMES = [
-    { id: 'cellars', name: 'The Forgotten Cellars', levels: [1, 2], gens: ['rooms', 'rooms', 'halls'], liquid: 'water', wall: 'brick', floor: 'flag', pal: { wall: [92, 84, 80], top: [58, 52, 52], floor: [116, 108, 98], accent: [122, 140, 88] }, light: '255,214,150', deco: ['moss', 'crack', 'bones'] },
-    { id: 'warrens', name: 'The Fungal Warrens', levels: [3, 4], gens: ['cave', 'cave', 'mixed'], liquid: 'water', wall: 'rock', floor: 'earth', pal: { wall: [84, 74, 58], top: [50, 44, 36], floor: [112, 102, 78], accent: [92, 170, 150] }, light: '190,255,210', deco: ['shroom', 'moss', 'pebble'] },
-    { id: 'crypts', name: 'The Drowned Crypts', levels: [5, 6], gens: ['halls', 'rooms', 'mixed'], liquid: 'water', wall: 'block', floor: 'slab', pal: { wall: [70, 88, 96], top: [42, 54, 62], floor: [104, 118, 118], accent: [90, 160, 150] }, light: '170,220,255', deco: ['bones', 'crack', 'moss'] },
-    { id: 'forge', name: 'The Emberforge', levels: [7, 8], gens: ['mixed', 'cave', 'halls'], liquid: 'lava', wall: 'rock', floor: 'plate', pal: { wall: [94, 58, 48], top: [56, 34, 30], floor: [118, 100, 92], accent: [230, 120, 50] }, light: '255,180,120', deco: ['ember', 'crack', 'pebble'] },
-    { id: 'palace', name: 'The Obsidian Palace', levels: [9, 10], gens: ['halls', 'rooms'], liquid: 'lava', wall: 'block', floor: 'tile', pal: { wall: [72, 56, 96], top: [40, 30, 56], floor: [112, 102, 126], accent: [190, 90, 200] }, light: '220,180,255', deco: ['bones', 'rune', 'crack'] },
+    { id: 'cellars', name: 'The Forgotten Cellars', levels: [1, 2], gens: ['rooms', 'halls', 'maze', 'blocks'], liquid: 'water', wall: 'brick', floor: 'flag', pal: { wall: [92, 84, 80], top: [58, 52, 52], floor: [116, 108, 98], accent: [122, 140, 88] }, light: '255,214,150', deco: ['moss', 'crack', 'bones'] },
+    { id: 'warrens', name: 'The Fungal Warrens', levels: [3, 4], gens: ['cave', 'mixed', 'forest', 'river'], liquid: 'water', wall: 'rock', floor: 'earth', pal: { wall: [84, 74, 58], top: [50, 44, 36], floor: [112, 102, 78], accent: [92, 170, 150] }, light: '190,255,210', deco: ['shroom', 'moss', 'pebble'] },
+    { id: 'crypts', name: 'The Drowned Crypts', levels: [5, 6], gens: ['halls', 'ring', 'islands', 'greathall'], liquid: 'water', wall: 'block', floor: 'slab', pal: { wall: [70, 88, 96], top: [42, 54, 62], floor: [104, 118, 118], accent: [90, 160, 150] }, light: '170,220,255', deco: ['bones', 'crack', 'moss'] },
+    { id: 'forge', name: 'The Emberforge', levels: [7, 8], gens: ['mixed', 'cave', 'river', 'shards'], liquid: 'lava', wall: 'rock', floor: 'plate', pal: { wall: [94, 58, 48], top: [56, 34, 30], floor: [118, 100, 92], accent: [230, 120, 50] }, light: '255,180,120', deco: ['ember', 'crack', 'pebble'] },
+    { id: 'palace', name: 'The Obsidian Palace', levels: [9, 10], gens: ['greathall', 'ring', 'halls'], liquid: 'lava', wall: 'block', floor: 'tile', pal: { wall: [72, 56, 96], top: [40, 30, 56], floor: [112, 102, 126], accent: [190, 90, 200] }, light: '220,180,255', deco: ['bones', 'rune', 'crack'] },
   ];
   // A place is one floor of one branch, written 'branch:floor'. danger is what sets monsters and loot there.
   DC.PLACES = { main: { name: 'the dungeon', floors: 10, theme: n => DC.THEMES.find(t => t.levels?.includes(n)), danger: (plan, n) => n } };

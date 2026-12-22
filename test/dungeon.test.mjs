@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Worker } from 'node:worker_threads';
+import { availableParallelism } from 'node:os';
 import '../tools/load.mjs';
 const DC = globalThis.DC, { T, W, H } = DC;
 
@@ -16,6 +18,21 @@ test('every floor of 60 seeds is connected, sealed and has far-apart stairs', ()
     if (d < 10) assert.ok(dist[down] >= 15, `${at}: stairs too close`);
     else { assert.equal(down, undefined); assert.ok(dist[DC.idx(...l.extra.orb)] >= 10, `${at}: orb`); }
   }
+});
+
+test('1,000 floors of each layout are joined up and closed at the border', async () => {
+  const ids = Object.keys(DC.LAYOUTS).filter(k => !DC.LAYOUTS[k].designed), n = Math.max(1, Math.min(6, availableParallelism() >> 1));
+  const bad = await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok, no) => {
+    const w = new Worker(new URL('./layout-worker.mjs', import.meta.url), { workerData: ids.filter((_, i) => i % n === k) }); w.on('message', ok); w.on('error', no);
+  })));
+  assert.deepEqual(bad.flat(), []);
+});
+
+test('neighbouring floors differ in layout, and every layout and vault turns up', () => {
+  const styles = new Set(), vaults = new Set();
+  for (let seed = 1; seed <= 200; seed++) { let last = null; for (let d = 1; d <= 10; d++) { const l = DC.generate(seed, `main:${d}`, {}); assert.notEqual(l.style, last, `seed ${seed} floor ${d}`); last = l.style; styles.add(l.style); for (const v of l.vaults) vaults.add(v.id); } }
+  assert.deepEqual([...Object.keys(DC.LAYOUTS)].filter(k => !styles.has(k)), []);
+  assert.deepEqual(DC.VAULTS.filter(v => v.danger[0] <= 10 && !vaults.has(v.id)).map(v => v.id), []);
 });
 
 test('same seed gives the same level, different seeds differ', () => {

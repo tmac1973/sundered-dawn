@@ -278,7 +278,11 @@
       const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
 
       const count = throne ? 9 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
+      // Vault slots are filled from the floor's normal share of monsters and loot, so vaults add no danger or riches.
+      const slots = k => g.vaults.flatMap(v => v.slots[k]), guards = slots('M').filter(c => g.dist[c] >= 8), shelves = slots('$');
+      for (const v of g.vaults) for (const c of v.cells) taken.add(c);
       for (let n = 0; n < count;) {
+        if (guards.length) { put(this.pickMon(R, place), guards.pop(), { state: R.chance(0.65) ? 'sleep' : 'wander' }); n++; continue; }
         const k = this.pickMon(R, place), c = spot(10), state = R.chance(0.65) ? 'sleep' : 'wander';
         put(k, c, { state }); n++;
         for (let j = 1; j < R.int(1, DC.MONSTERS[k].group || 1); j++, n++) put(k, near(c), { state });
@@ -292,18 +296,21 @@
         put('lich', idx(...g.extra.boss)).home = [...g.extra.boss];
         for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, place), near(idx(...c))); }
       }
-      const drop = item => { const c = spot(); l.items.push({ x: c % W, y: (c / W) | 0, item }); };
+      const drop = item => { const c = shelves.pop() ?? spot(); l.items.push({ x: c % W, y: (c / W) | 0, item }); };
       drop(this.makeItem('p_heal'));
       for (let i = R.int(4, 6); i--;) drop(this.randomCons(R, depth));
       for (let i = R.int(2, 3); i--;) drop(this.randomGear(R, depth));
       for (let i = R.int(2, 4); i--;) drop(this.makeItem('gold', R.int(8, 16) + depth * R.int(3, 8)));
       // Chests, altars. A solid chest must not block a corridor, so it needs open floor all round.
       const open = () => { const i = free.findIndex(c => g.t[c] === T.FLOOR && DIRS.every(([a, b]) => [T.FLOOR, T.SHALLOW].includes(g.t[c + a + b * W])) && !l.items.some(o => idx(o.x, o.y) === c) && !taken.has(c)); return i < 0 ? -1 : free.splice(i, 1)[0]; };
-      for (let i = R.int(1, 2); i--;) {
+      for (const c of slots('C')) g.t[c] = T.CHEST;
+      for (let i = R.int(1, 2) - slots('C').length; i-- > 0;) {
         const c = open(); if (c < 0) break;
         if (depth >= 3 && R.chance(0.22)) put('mimic', c, { hidden: true, loot: true }); else { g.t[c] = T.CHEST; taken.add(c); }
       }
-      if (depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
+      const shrine = slots('A')[0];
+      if (shrine != null) { g.t[shrine] = T.ALTAR; l.altars[shrine] = R.pick(Object.keys(DC.GODS)); }
+      else if (depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
       return l;
     }
     look() {

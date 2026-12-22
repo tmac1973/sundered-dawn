@@ -94,7 +94,7 @@ export function coreJobs(n = 3) {
 }
 function runJob(job) {
   const g = play(job);
-  return { ...job, stuck: !g.over, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead };
+  return { ...job, stuck: !g.over, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead, styles: Object.values(g.levels).map(l => l.style), style: g.lv.style };
 }
 // Plays jobs on several cores. Results come back in job order, so runs are repeatable.
 export async function playAll(jobs) {
@@ -113,6 +113,8 @@ export function report(rs) {
   for (const r of rs.filter(r => r.stuck)) console.log('STUCK', r.race, r.bg, r.seed, r.place, 'turn', r.turn);
   console.log('deaths by place:', count('place', dead).map(([k, n]) => `${k} ${n}`).join(', '));
   for (const k of ['race', 'bg']) console.log(Object.entries(Object.groupBy(rs, r => r[k])).map(([n, a]) => `${n} ${(a.reduce((x, r) => x + r.deepest, 0) / a.length).toFixed(1)} (${a.filter(r => r.win).length}w)`).join('  '));
+  const seen = {}; for (const r of rs) for (const s of r.styles) seen[s] = (seen[s] || 0) + 1;
+  console.log('deaths per visit by layout:', count('style', dead).map(([k, n]) => `${k} ${(100 * n / seen[k]).toFixed(0)}%`).join(', '));
   console.log(count('cause', dead).slice(0, 14).map(([c, n]) => `${n} ${c}`).join('; '));
 }
 

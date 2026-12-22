@@ -75,66 +75,6 @@
     carve(t, x, y);
   }
 
-  function genRooms(t, R, area = { x: 1, y: 1, w: W - 2, h: H - 2 }, tries = 110) {
-    const rooms = [];
-    for (let i = 0; i < tries && rooms.length < 15; i++) {
-      const w = R.int(4, 11), h = R.int(4, 8);
-      if (w > area.w || h > area.h) continue;
-      const r = { w, h, x: R.int(area.x, area.x + area.w - w), y: R.int(area.y, area.y + area.h - h) };
-      if (rooms.some(o => r.x < o.x + o.w + 2 && o.x < r.x + r.w + 2 && r.y < o.y + o.h + 2 && o.y < r.y + r.h + 2)) continue;
-      r.shape = w > 5 && h > 5 ? R.pick(['rect', 'rect', 'oval', 'cross']) : 'rect';
-      rooms.push(r);
-    }
-    for (const r of rooms) carveRoom(t, r, R);
-    // Minimum spanning tree, plus a few loops so there is always a way to flank or flee.
-    const dist = (a, b) => { const [ax, ay] = centre(a), [bx, by] = centre(b); return Math.abs(ax - bx) + Math.abs(ay - by); };
-    const inTree = [rooms[0]], rest = rooms.slice(1);
-    while (rest.length) {
-      let best = null;
-      for (const a of inTree) for (const b of rest) { const d = dist(a, b); if (!best || d < best.d) best = { a, b, d }; }
-      corridor(t, R, centre(best.a), centre(best.b), R.chance(0.15));
-      inTree.push(best.b); rest.splice(rest.indexOf(best.b), 1);
-    }
-    for (let i = 0; i < 3 && rooms.length > 3; i++) {
-      const a = R.pick(rooms), b = rooms.filter(o => o !== a).sort((p, q) => dist(a, p) - dist(a, q))[R.int(1, 2)];
-      if (b) corridor(t, R, centre(a), centre(b));
-    }
-    return rooms;
-  }
-
-  function genHalls(t, R) {
-    const rooms = [], cuts = [];
-    const split = (x, y, w, h, d) => {
-      const horiz = w < h * 1.4 ? true : h < w * 0.6 ? false : R.chance(0.5), len = horiz ? h : w;
-      if (d > 4 || len < 14) {
-        const r = { x: x + 1, y: y + 1, w: w - 2 - R.int(0, 2), h: h - 2 - R.int(0, 1), shape: 'rect' };
-        carveRoom(t, r, R); rooms.push(r); return r;
-      }
-      const c = R.int(6, len - 7);
-      const a = horiz ? split(x, y, w, c, d + 1) : split(x, y, c, h, d + 1);
-      const b = horiz ? split(x, y + c, w, h - c, d + 1) : split(x + c, y, w - c, h, d + 1);
-      cuts.push([a, b]);
-      return R.chance(0.5) ? a : b;
-    };
-    split(0, 0, W, H, 0);
-    for (const [a, b] of cuts) corridor(t, R, centre(a), centre(b));
-    for (let i = 0; i < 4; i++) corridor(t, R, centre(R.pick(rooms)), centre(R.pick(rooms)));
-    return rooms;
-  }
-
-  function genCave(t, R, x0 = 1, x1 = W - 2) {
-    for (let y = 1; y < H - 1; y++) for (let x = x0; x <= x1; x++) if (R.chance(0.56)) t[idx(x, y)] = T.FLOOR;
-    for (let pass = 0; pass < 5; pass++) {
-      const o = t.slice();
-      for (let y = 1; y < H - 1; y++) for (let x = x0; x <= x1; x++) {
-        let n = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (o[idx(x + dx, y + dy)] === T.WALL) n++;
-        t[idx(x, y)] = n >= 5 ? T.WALL : T.FLOOR;
-      }
-    }
-    return [];
-  }
-
   // Join every separate region to the largest one, and fill tiny pockets.
   function connect(t, R) {
     const comp = new Int16Array(W * H).fill(-1), regions = [];
@@ -170,23 +110,23 @@
     return false;
   }
 
-  function lakes(t, R, tile, count) {
+  function lakes(t, R, tile, count, keep) {
     for (let n = 0; n < count; n++) {
       const cx = R.int(6, W - 7), cy = R.int(6, H - 7), size = R.int(12, 42), set = new Set([idx(cx, cy)]);
       for (let k = 0; k < size * 3 && set.size < size; k++) {
         const c = R.pick([...set]), [dx, dy] = DIRS[R.int(0, 3)], x = (c % W) + dx, y = ((c / W) | 0) + dy;
         if (x > 1 && y > 1 && x < W - 2 && y < H - 2) set.add(idx(x, y));
       }
-      const cells = [...set].filter(c => t[c] === T.FLOOR);
+      const cells = [...set].filter(c => t[c] === T.FLOOR && !keep.has(c));
       if (cells.length > 5 && tryPlace(t, cells, tile) && tile === T.WATER)
-        for (const c of cells) for (const [dx, dy] of DIRS) { const i = c + dx + dy * W; if (t[i] === T.FLOOR && R.chance(0.75)) t[i] = T.SHALLOW; }
+        for (const c of cells) for (const [dx, dy] of DIRS) { const i = c + dx + dy * W; if (t[i] === T.FLOOR && !keep.has(i) && R.chance(0.75)) t[i] = T.SHALLOW; }
     }
   }
 
-  function doors(t, R, p) {
+  function doors(t, R, p, keep) {
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
       const i = idx(x, y);
-      if (t[i] !== T.FLOOR) continue;
+      if (t[i] !== T.FLOOR || keep.has(i)) continue;
       const w = t[i - 1] === T.WALL && t[i + 1] === T.WALL, h = t[i - W] === T.WALL && t[i + W] === T.WALL;
       if (w === h) continue;
       const [a, b] = w ? [i - W, i + W] : [i - 1, i + 1], s = w ? 1 : W;
@@ -196,72 +136,83 @@
     }
   }
 
-  function dressRooms(t, R, rooms, theme) {
+  function dressRooms(t, R, rooms, theme, keep) {
     for (const r of rooms) {
       if (r.w < 6 || r.h < 6 || !R.chance(0.5)) continue;
       const kind = R.pick(['pillars', 'pillars', 'pool', 'ring']);
       if (kind === 'pillars') {
         for (let y = r.y + 1; y < r.y + r.h - 1; y += 2) for (let x = r.x + 1; x < r.x + r.w - 1; x += 3)
-          if (t[idx(x, y)] === T.FLOOR) tryPlace(t, [idx(x, y)], T.PILLAR);
+          if (t[idx(x, y)] === T.FLOOR && !keep.has(idx(x, y))) tryPlace(t, [idx(x, y)], T.PILLAR);
       } else {
         const [cx, cy] = centre(r), cells = [];
         for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) {
           if (kind === 'ring' && x === cx && y === cy) continue;
           if (kind === 'ring' && (x === cx || y === cy)) continue;
-          if (t[idx(x, y)] === T.FLOOR) cells.push(idx(x, y));
+          if (t[idx(x, y)] === T.FLOOR && !keep.has(idx(x, y))) cells.push(idx(x, y));
         }
         tryPlace(t, cells, kind === 'ring' ? T.PILLAR : theme.liquid === 'lava' ? T.LAVA : T.WATER);
       }
     }
   }
 
-  // The final floor: a throne hall with the Orb, two chapels holding phylacteries, and a random approach.
-  function genThrone(t, R) {
-    const hw = R.int(21, 27), hh = R.int(13, 16), hall = { x: (W - hw) >> 1, y: 3, w: hw, h: hh };
-    carveRoom(t, hall, R);
-    const cx = W >> 1, bottom = hall.y + hall.h;
-    const lower = genRooms(t, R, { x: 2, y: bottom + 4, w: W - 4, h: H - bottom - 6 }, 90);
-    const start = lower.reduce((a, b) => (b.y + b.h > a.y + a.h ? b : a));
-    const gate = lower.reduce((a, b) => (Math.abs(centre(b)[0] - cx) < Math.abs(centre(a)[0] - cx) ? b : a));
-    corridor(t, R, centre(gate), [cx, bottom + 1]);
-    for (let y = bottom; y <= bottom + 1; y++) carve(t, cx, y);
-    const phyl = [];
-    for (const side of [0, 1]) {
-      const w = R.int(6, 8), h = R.int(6, 9), room = { w, h, x: side ? W - 3 - w : 2, y: R.int(4, 9), shape: R.pick(['rect', 'oval']) };
-      carveRoom(t, room, R);
-      corridor(t, R, centre(room), [side ? hall.x + hall.w - 2 : hall.x + 1, centre(room)[1]]);
-      const same = lower.filter(r => (centre(r)[0] > cx) === !!side);
-      if (same.length) corridor(t, R, centre(room), centre(R.pick(same)));
-      phyl.push(centre(room));
+  // ---- vaults: small hand-made maps from vaults.js ----
+  const turn = m => Array.from(m[0], (_, x) => m.map(r => r[x]).reverse().join(''));
+  function stamp(t, R, v, liquid) {
+    let m = v.map; for (let k = R.int(0, 3); k--;) m = turn(m); if (R.chance(0.5)) m = m.map(r => [...r].reverse().join(''));
+    const vw = m[0].length, vh = m.length; if (vw > W - 6 || vh > H - 6) return null;
+    const x0 = R.int(2, W - 3 - vw), y0 = R.int(2, H - 3 - vh), old = t.slice(), cells = [], slots = { M: [], $: [], C: [], A: [] }, doors = [];
+    m.forEach((row, j) => [...row].forEach((c, i) => {
+      if (c === '?') return;
+      const n = idx(x0 + i, y0 + j); cells.push(n); if (slots[c]) slots[c].push(n);
+      if (c === '+') doors.push(n);
+      t[n] = c === '#' ? T.WALL : c === '+' ? T.DOOR : c === '~' ? liquid : c === 'P' ? T.PILLAR : T.FLOOR;
+    }));
+    const own = new Set(cells);
+    // Dig from each door to the nearest open floor, never through the vault itself.
+    for (const d of doors) {
+      const from = new Map([[d, -1]]), q = [d]; let end = -1;
+      for (let h = 0; h < q.length && end < 0; h++) for (const [dx, dy] of DIRS.slice(0, 4)) {
+        const n = q[h] + dx + dy * W, x = n % W, y = (n / W) | 0;
+        if (!inside(x, y) || own.has(n) || from.has(n)) continue;
+        from.set(n, q[h]); if (t[n] === T.FLOOR) { end = n; break; } q.push(n);
+      }
+      for (let n = end; n >= 0 && n !== d; n = from.get(n)) if (!walkable(t[n])) t[n] = T.FLOOR;
     }
-    const step = R.int(3, 4);
-    for (let y = hall.y + 3; y < bottom - 1; y += R.pick([3, 4])) for (let x = 3; x < hall.w / 2 - 2; x += step)
-      for (const px of [cx - x, cx + x]) if (px > hall.x && px < hall.x + hall.w - 1) tryPlace(t, [idx(px, y)], T.PILLAR);
-    connect(t, R);
-    return { rooms: lower, hall, phyl, orb: [cx, hall.y + 1], boss: [cx, hall.y + 3], startRoom: start };
+    const start = t.findIndex(c => walkable(c)), d = flood(t, start % W, (start / W) | 0);
+    if (doors.some(c => d[c] < 0) || t.some((c, i) => walkable(c) && d[i] < 0) || slots.C.some(c => !DIRS.some(([a, b]) => d[c + a + b * W] >= 0))) { t.forEach((_, i) => (t[i] = old[i])); return null; }
+    return { id: v.id, cells, slots };
+  }
+  function placeVaults(t, R, place, plan, liquid) {
+    const [branch] = DC.splitPlace(place), danger = DC.dangerOf(plan, place), theme = DC.themeFor(place).id, out = [];
+    for (let n = R.int(1, 2); n--;) {
+      const pool = DC.VAULTS.filter(v => (v.places.includes(theme) || v.places.includes(branch)) && v.danger[0] <= danger && v.danger[1] >= danger && !out.some(o => o.id === v.id));
+      if (!pool.length) break;
+      const v = R.weighted(pool, v => v.weight ?? 10);
+      for (let k = 0; k < 40; k++) { const s = stamp(t, R, v, liquid); if (s) { if (s.cells.some(c => out.some(o => o.cells.includes(c)))) return null; out.push(s); break; } }
+    }
+    return out;
   }
 
-  function tryGenerate(seed, place, plan) {
+  function tryGenerate(gameSeed, seed, place, plan) {
     const R = new Rng(seed), theme = DC.themeFor(place), throne = DC.isThrone(place), t = new Array(W * H).fill(T.WALL);
-    let rooms = [], extra = {}, style = throne ? 'throne' : R.pick(theme.gens);
-    if (style === 'rooms') rooms = genRooms(t, R);
-    else if (style === 'halls') rooms = genHalls(t, R);
-    else if (style === 'cave') genCave(t, R);
-    else if (style === 'mixed') { genCave(t, R, 1, 30); rooms = genRooms(t, R, { x: 32, y: 1, w: W - 34, h: H - 2 }); }
-    else { extra = genThrone(t, R); rooms = extra.rooms; }
+    const style = DC.styleFor(gameSeed, place, plan), lay = DC.LAYOUTS[style], liquid = theme.liquid === 'lava' ? T.LAVA : T.WATER;
+    const { rooms = [], extra = {} } = lay.gen(t, R, { theme, liquid, plan, place });
     connect(t, R);
-    dressRooms(t, R, rooms, theme);
-    lakes(t, R, theme.liquid === 'lava' ? T.LAVA : T.WATER, style === 'throne' ? 1 : style === 'cave' ? R.int(3, 5) : R.int(0, 3));
-    doors(t, R, style === 'cave' ? 0.1 : 0.55);
+    const vaults = lay.designed ? [] : placeVaults(t, R, place, plan, liquid);
+    if (!vaults) return null;
+    const keep = new Set(vaults.flatMap(v => v.cells));
+    dressRooms(t, R, rooms.filter(r => !keep.has(idx(...centre(r)))), theme, keep);
+    lakes(t, R, liquid, R.int(...(lay.lakes || [0, 3])), keep);
+    doors(t, R, lay.doors ?? 0.55, keep);
 
     const floors = [];
     t.forEach((v, i) => { if (v === T.FLOOR) floors.push(i); });
     if (floors.length < 350) return null;
     // Stairs: open tiles only, as far apart as this layout allows.
-    const roomy = floors.filter(i => DIRS.every(([dx, dy]) => [T.FLOOR, T.SHALLOW].includes(t[i + dx + dy * W])));
+    const roomy = floors.filter(i => !keep.has(i) && DIRS.every(([dx, dy]) => [T.FLOOR, T.SHALLOW].includes(t[i + dx + dy * W])));
     let up;
     if (extra.startRoom) { const [x, y] = centre(extra.startRoom); up = idx(x, y); if (t[up] !== T.FLOOR) return null; }
-    else up = R.pick(roomy.length ? roomy : floors);
+    else { if (!roomy.length) return null; up = R.pick(roomy); }
     t[up] = T.UP;
     const d = flood(t, up % W, (up / W) | 0);
     let down = -1;
@@ -277,14 +228,14 @@
     if (t.some((v, i) => walkable(v) && d[i] < 0)) return null;
     const [branch, n] = DC.splitPlace(place), exits = [{ at: up, dir: 'up', to: n > 1 ? `${branch}:${n - 1}` : null }];
     if (down >= 0) exits.push({ at: down, dir: 'down', to: `${branch}:${n + 1}` });
-    return { place, theme: theme.id, style, seed, t, rooms, exits, dist: d, extra };
+    return { place, theme: theme.id, style, seed, t, rooms, exits, dist: d, extra, vaults };
   }
 
   // Main floors keep the bare number in their seed, so old seeds still give the same dungeon.
   const seedKey = place => (place.startsWith('main:') ? +place.slice(5) : place);
   function generate(gameSeed, place, plan) {
     for (let n = 0; n < 200; n++) {
-      const l = tryGenerate(hashSeed(gameSeed, seedKey(place), n), place, plan);
+      const l = tryGenerate(gameSeed, hashSeed(gameSeed, seedKey(place), n), place, plan);
       if (l) return l;
     }
     throw new Error(`Could not generate ${place} for seed ${gameSeed}`);
@@ -333,5 +284,6 @@
     return trace(0);
   }
 
+  DC.gen = { carve, carveRoom, centre, corridor, connect, tryPlace };
   Object.assign(DC, { Rng, hashSeed, T, W, H, DIRS, walkable, opaque, isDeep, idx, inside, flood, generate, seedKey, fov, line });
 })();
