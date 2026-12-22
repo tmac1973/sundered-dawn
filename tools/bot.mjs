@@ -91,6 +91,10 @@ export function botTurn(g) {
     if (o && g.move(o[0], o[1])) return;
   }
   if (g.quest.orb) return flee(g);
+  // Going back and forth, because a foe is in view from one tile and not from the next? Then walk all the way to it.
+  const mem = memory.get(g) || memory.set(g, { n: {}, at: {} }).get(g), here = `${g.place} ${p.x} ${p.y}`; mem.trail = [...(mem.trail || []), here].slice(-40); if (foes.length) mem.last = foes[0];
+  if (mem.trail.length === 40 && new Set(mem.trail).size <= 4 && g.depth > 10 && mem.last && !mem.chase) mem.chase = 60;
+  if (mem.chase) { mem.chase--; const m = mem.last; if (g.lv.mons.includes(m) && cheb(m, p) > 1) { const s = g.route(c => cheb({ x: c % DC.W, y: (c / DC.W) | 0 }, m) <= 1); if (s && g.move(...s)) return; } mem.chase = 0; mem.trail = []; }
   if (avoidHorror(g)) return;
   if (awake.length) {
     if (hp < 0.4) {
@@ -109,6 +113,11 @@ export function botTurn(g) {
       for (const k of ['p_might', 'p_haste', 'p_stone', 'p_brill']) if (inv(k) && !p.st[k.slice(2)]) return g.use(inv(k));
     }
     if (!p.cd && ['charge', 'breath', 'scurry', 'spores'].includes(DC.RACES[p.race].ability)) { const m = g.nearest(); if (g.ability(m.x, m.y)) return; }
+  }
+  // Nothing hurts a guardian in deep water: keep off, and wait for the tide.
+  if (g.lv.tide && foes.some(m => !g.softened(m, 'phys', p)) && awake.every(m => !g.softened(m, 'phys', p) || cheb(m, p) > 2)) {
+    const b = foes.find(m => !g.softened(m, 'phys', p)), o = DC.DIRS.map(([a, c]) => [a, c]).filter(([a, c]) => g.tile(p.x + a, p.y + c) === DC.T.FLOOR && !g.monAt(p.x + a, p.y + c)).sort((a, c) => cheb({ x: p.x + c[0], y: p.y + c[1] }, b) - cheb({ x: p.x + a[0], y: p.y + a[1] }, b))[0];
+    if (cheb(b, p) <= 2 && o && g.move(...o)) return; return g.wait();
   }
   if (foes.length) {
     const m = g.nearest(), known = g.spells().filter(k => g.failChance(k) < 25 && DC.SPELLS[k].mp <= p.mp);
@@ -129,7 +138,7 @@ export function botTurn(g) {
       if (d.hands === 2 && p.equip.shield && value(g, it) < value(g, p.equip.weapon || it) * 1.7) continue;
       if (d.slot === 'shield' && p.equip.weapon && DC.ITEMS[p.equip.weapon.k].hands) continue;
       if (d.slot === 'weapon' && !cur && p.skills.unarmed >= 4) continue;
-      if (value(g, it) > (cur ? value(g, cur) : 0) + 0.5) return g.equip(it);
+      if (value(g, it) > (cur ? value(g, cur) : 0) + 0.5) { if (g.equip(it)) return; continue; }
       return g.drop(it);
     }
     if (it.k === 'tome') return p.skills[it.school] || p.skills.spellcasting >= 3 ? g.use(it) : g.drop(it);
@@ -137,11 +146,13 @@ export function botTurn(g) {
   }
   // Join a god that suits the background, when it knows where one stands.
   if (!p.god) { const at = Object.entries(g.lv.altars).find(([i, k]) => g.lv.seen[i] && DC.GOD_FOR[p.bg].includes(k)); if (at) { const i = +at[0]; if (idx(p.x, p.y) === i) return g.pray(); if (g.travel(i % DC.W, (i / DC.W) | 0)) return; } }
-  const r = g.explore();
+  const [br] = DC.splitPlace(g.place), leave = g.depth > 10 && (g.quest.runes.includes(br) || g.lv.age > 4000); // the tide can hide and show things for ever
+  const r = leave ? 'done' : g.explore();
   if (r === 'moved') return;
   if (r === 'done') {
     const l = g.lv;
     if (questStep(g)) return;
+    if (leave && g.explore() === 'moved') return; // the known way home is shut: find another
     const gate = g.exit('down')?.at, down = l.t[gate] === DC.T.GATE && !g.quest.key ? null : gate; if (down == null && gate != null) { const x = gate % DC.W, y = ((gate / DC.W) | 0) + 2; if (cheb(p, { x, y }) > 1 && g.travel(x, y)) return; }
     if (down != null) { if (idx(p.x, p.y) === down) return g.stairs('down'); if (g.travel(down % DC.W, (down / DC.W) | 0)) return; }
     if (g.place === 'main:15' && !g.quest.boss && !g.runesLeft() && l.t[l.hall.door] === DC.T.RUNEDOOR) { if (hp < 0.95 || p.mp < g.maxMp() * 0.9) { const t = g.turn; g.rest(); if (g.turn > t) return; } const s = g.route(c => c === l.hall.door); if (s && g.move(...s)) return; }
@@ -154,8 +165,8 @@ export function botTurn(g) {
 }
 
 // until: the place where the run counts as finished, for runs that measure only the upper floors.
-export function play({ until, fixture, ...opts }, maxSteps = 14000) {
-  const g = fixture ? DC.fixture(opts) : new DC.Game(opts); if (fixture) maxSteps *= 3;
+export function play({ until, fixture, ...opts }, maxSteps = 42000) {
+  const g = fixture ? DC.fixture(opts) : new DC.Game(opts);
   let n = 0;
   while (!g.over && g.place !== until && n++ < maxSteps) { botTurn(g); g.fx.length = 0; }
   return g;
@@ -187,7 +198,7 @@ export async function playAll(jobs) {
   return out;
 }
 // Strong characters that start on floor 11, to measure the Deep on its own.
-const DEEP_GOAL = [3, 15];
+const DEEP_GOAL = [2, 12];
 export function deepJobs(n = 20) {
   const jobs = [], bgs = [...CORE_BG, ...NEW_BG], gods = Object.keys(DC.GODS); let i = 0;
   for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }

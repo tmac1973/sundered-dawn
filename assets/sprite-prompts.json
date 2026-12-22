@@ -357,61 +357,89 @@
   },
   "m_drowned": {
    "kind": "creature",
-   "prompt": "Drowned Acolyte: a bloated blue-green drowned cultist in a wet teal robe with shell jewellery, coral dagger."
+   "prompt": "Drowned Acolyte: a bloated blue-green drowned cultist in a wet teal robe with shell jewellery, coral dagger.",
+   "seed": 272891,
+   "pick": 2
   },
   "m_eel": {
    "kind": "creature",
-   "prompt": "Giant Eel: a thick dark green moray eel coiled and rearing up, open jaws with needle teeth."
+   "prompt": "Giant Eel: a thick dark green moray eel coiled and rearing up, open jaws with needle teeth.",
+   "seed": 718095,
+   "pick": 1
   },
   "m_tidepriest": {
    "kind": "creature",
-   "prompt": "Tide Priest: a fish-headed priest in ornate sea-blue robes, trident staff with a glowing water orb."
+   "prompt": "Tide Priest: a fish-headed priest in ornate sea-blue robes, trident staff with a glowing water orb.",
+   "seed": 505033,
+   "pick": 1
   },
   "m_coralgolem": {
    "kind": "creature",
-   "prompt": "Coral Golem: a bulky golem of pink and orange coral and wet stone, barnacles, heavy arms."
+   "prompt": "Coral Golem: a bulky golem of pink and orange coral and wet stone, barnacles, heavy arms.",
+   "seed": 870843,
+   "pick": 1
   },
   "m_siren": {
    "kind": "creature",
-   "prompt": "Siren: a menacing pale sea-woman with fish-tail lower body, scaled armour covering her torso, dark hair, open singing mouth with sharp teeth."
+   "prompt": "Siren: a menacing pale sea-woman with fish-tail lower body, scaled armour covering her torso, dark hair, open singing mouth with sharp teeth.",
+   "seed": 487468,
+   "pick": 1
   },
   "m_crab": {
    "kind": "creature",
-   "prompt": "Deep Crab: a large armoured dark blue crab with one oversized claw and glowing eye stalks."
+   "prompt": "Deep Crab: a large armoured dark blue crab with one oversized claw and glowing eye stalks.",
+   "seed": 41532,
+   "pick": 1
   },
   "b_ithmaal": {
    "kind": "creature",
    "prompt": "Ithmaal the Tidebound: a colossal ancient sea-god warden, deep blue scaled body chained with green bronze chains, beard of tentacles, coral crown, huge trident.",
-   "big": true
+   "big": true,
+   "seed": 627607,
+   "pick": 2
   },
   "m_sentinel": {
    "kind": "creature",
-   "prompt": "Clockwork Sentinel: a heavy brass humanoid automaton guard, round porthole eye, halberd, gears visible in the chest."
+   "prompt": "Clockwork Sentinel: a heavy brass humanoid automaton guard, round porthole eye, halberd, gears visible in the chest.",
+   "seed": 72823,
+   "pick": 2
   },
   "m_springhound": {
    "kind": "creature",
-   "prompt": "Spring Hound: a brass clockwork dog with coiled spring legs, saw-blade jaws, red lens eyes."
+   "prompt": "Spring Hound: a brass clockwork dog with coiled spring legs, saw-blade jaws, red lens eyes.",
+   "seed": 443686,
+   "pick": 2
   },
   "m_repeater": {
    "kind": "creature",
-   "prompt": "Repeater: a tripod brass automaton turret with a rotating multi-barrel crossbow and one glass eye."
+   "prompt": "Repeater: a tripod brass automaton turret with a rotating multi-barrel crossbow and one glass eye.",
+   "seed": 309274,
+   "pick": 1
   },
   "m_mender": {
    "kind": "creature",
-   "prompt": "Mender: a small spidery brass repair robot with many thin tool arms, blue welding spark."
+   "prompt": "Mender: a small spidery brass repair robot with many thin tool arms, blue welding spark.",
+   "seed": 406554,
+   "pick": 2
   },
   "m_shieldauto": {
    "kind": "creature",
-   "prompt": "Shield Automaton: a squat iron robot hidden behind a huge round riveted tower shield, small glowing eyes above it."
+   "prompt": "Shield Automaton: a squat iron robot hidden behind a huge round riveted tower shield, small glowing eyes above it.",
+   "seed": 291604,
+   "pick": 2
   },
   "m_beetle": {
    "kind": "creature",
-   "prompt": "Bomb Beetle: a round brass clockwork beetle with a lit fuse on its back, glowing orange cracks."
+   "prompt": "Bomb Beetle: a round brass clockwork beetle with a lit fuse on its back, glowing orange cracks.",
+   "seed": 985136,
+   "pick": 1
   },
   "b_regulator": {
    "kind": "creature",
    "prompt": "The Regulator: a towering clockwork judge machine, a huge white clock face without numbers as its head, brass robe-like plating, four arms with hammer, blade, gear and pendulum.",
-   "big": true
+   "big": true,
+   "seed": 701915,
+   "pick": 2
   },
   "m_gravedigger": {
    "kind": "creature",

@@ -42,7 +42,7 @@
     g.say('Old Father Hoar lifts a hand. A wall of ice slams up behind you!', 'bad'); g.interrupt = true; return true;
   }
   const thaw = g => { const l = g.lv; for (const { i, was } of l.melt || []) if (l.t[i] === T.ICEWALL) l.t[i] = was; for (const i of l.frozen || []) if (l.t[i] === T.ICE) l.t[i] = T.FLOOR; l.melt = []; l.frozen = []; g.floods = {}; };
-  DC.meltTick = g => { const l = g.lv, due = l.melt?.filter(q => g.turn >= q.at); if (!due?.length) return; for (const { i, was } of due) if (l.t[i] === T.ICEWALL) l.t[i] = was; l.melt = l.melt.filter(q => g.turn < q.at); g.floods = {}; };
+  DC.meltTick = g => { const l = g.lv, due = l.melt?.filter(q => g.turn >= q.at); if (!due?.length) return; for (const { i, was, tile = T.ICEWALL } of due) if (l.t[i] === tile) l.t[i] = was; l.melt = l.melt.filter(q => g.turn < q.at); g.floods = {}; };
 
   Object.assign(DC.TRAITS, {
     // The door of the rune chamber opens for good when its guardian dies, however that happens.
@@ -123,4 +123,113 @@
   art('rime', 'hoarfang', 'broadaxe', 'Hoarfang', 6, {}, 'Every hit slows for 3 turns.', { brand: 'freezing' });
   art('rime', 'longnight', 'robe', 'Mantle of the Long Night', 5, { rC: 2, stealth: 6 }, 'Snow falls from its hem, and never lands.');
   art('rime', 'stillwater', 'ring', 'Ring of Still Water', 0, { mp: 12, power: 15 }, 'You do not slide on ice.', { hue: 190 });
+
+  // ---- the Sunken Temple ----
+  // The tide: every shallow tile turns deep, and back. It never takes a tile from someone who would drown.
+  DC.tideTick = g => {
+    const l = g.lv, q = l.tide; if (!q) return; const left = q.next - g.turn;
+    if (left === 5) { g.say(q.high ? 'The water shivers. In 5 turns the tide goes out.' : 'The water shivers. In 5 turns the tide comes in. Find dry stone!', 'warn'); g.interrupt = true; }
+    if (left > 0) return;
+    q.high = !q.high; q.next = g.turn + q.every;
+    for (const i of q.cells) {
+      if (!q.high) { if (l.t[i] === T.WATER) l.t[i] = T.SHALLOW; continue; }
+      const x = i % W, y = (i / W) | 0, m = g.monAt(x, y); if (l.t[i] === T.SHALLOW && !(g.p.x === x && g.p.y === y) && !(m && !g.def(m).fly && !g.def(m).swim)) l.t[i] = T.WATER;
+    }
+    g.floods = {}; g.look(); g.say(q.high ? 'The tide comes in. The shallows are deep now.' : 'The tide goes out. The shallows can be crossed.', 'depth'); g.interrupt = true;
+  };
+  const wet = (g, i) => g.lv.t[i] === T.WATER || g.lv.t[i] === T.SHALLOW;
+  branch('temple', {
+    name: 'the Sunken Temple', rune: 'Tidal Rune', color: '#3fc9b0', hue: 110, guard: 'ithmaal', styles: ['causeway', 'islands', 'templerune'], finish: DC.temple,
+    smell: 'Somewhere below you, a tide goes out. The Sunken Temple opens here.', intro: 'Dark water stands in the halls. It rises and falls, and you can hear when.', omen: 'The water here has a heartbeat.',
+    fallen: 'Ithmaal opens his hands, and the sea he was holding runs out between his fingers.',
+    stock(g, l, gen) { l.tide = { high: false, every: gen.extra.door ? 22 : 60, next: g.turn + (gen.extra.door ? 22 : 60), cells: [] }; l.t.forEach((v, i) => { if (v === T.SHALLOW) l.tide.cells.push(i); }); },
+    theme: { liquid: 'water', wall: 'block', floor: 'tile', pal: { wall: [60, 112, 108], top: [26, 52, 56], floor: [112, 138, 128], accent: [80, 210, 180] }, light: '170,255,235', deco: ['moss', 'crack', 'rune'] },
+  });
+  beast('temple', 'drowned', 'drowned acolyte', null, { freq: 13, group: 2, undead: true, swim: true, res: { pois: 2, cold: 1, necro: 2, holy: -1 } });
+  beast('temple', 'eel', 'temple eel', 'fast', { freq: 9, swim: true, only: wet, traits: { waterambush: {} }, res: { elec: -1, cold: 1 } });
+  beast('temple', 'tidepriest', 'tide priest', 'caster', { freq: 8, swim: true, spells: ['waterbolt'], traits: { heal: { every: 7 } } });
+  beast('temple', 'coralgolem', 'coral golem', 'guard', { freq: 9, res: { pois: 2, elec: 1, necro: 2 } });
+  beast('temple', 'siren', 'siren', 'caster', { freq: 7, swim: true, traits: { pull: { every: 5, n: 4, say: 'The siren sings, and your feet walk towards her!' } }, spells: ['waterbolt'] });
+  beast('temple', 'crab', 'deep crab', 'guard', { freq: 9, swim: true, traits: { grab: {} }, res: { cold: 1 } });
+  DC.MSPELLS.waterbolt = { dmg: 1.6, el: 'phys', name: 'a spear of water', color: '#5fd8e8' };
+  Object.assign(DC.TRAITS, {
+    grab: { onHit(g, m, prm, foe) { if (g.isPlayer(foe) && !g.p.st.root && g.rng.chance(0.35)) { g.afflict(foe, 'root', 2); g.say(`${name(g, m)} closes a claw on your leg. You are held!`, 'bad'); } } },
+    tidebound: {
+      onSee(g) { g.say('The sea stands up. Ithmaal, the Tidebound, wears it like a robe.', 'boss'); g.say('Nothing can hurt him while the water is deep around him. Watch the tide.', 'boss'); return true; },
+      soften: (g, m) => (g.tile(m.x, m.y) === T.WATER ? 0 : 1),
+      onTurn(g, m, prm, foe) {
+        if (!foe || !g.isPlayer(foe) || !g.sees(m)) return false;
+        if (ready(g, m, 'wave', 7)) { const across = g.rng.chance(0.5), cells = []; for (const s of [-1, 0, 1]) for (const k of [1, -1]) for (let n = k > 0 ? 0 : 1; n < 12; n++) { const x = foe.x + (across ? n * k : s), y = foe.y + (across ? s : n * k); if (!walkable(g.tile(x, y), true)) break; cells.push([x, y]); } g.telegraph({ x: foe.x, y: foe.y, turns: 3, rad: 1, cells, share: 0.2, el: 'phys', color: '#5fd8e8', cause: 'crushed by a wave', what: 'A wave is about to break here!', hit: 'A wall of water breaks over you!' }, 'The water draws back, and rises. A wave! Get out of its way!'); return true; }
+        if (cheb(m, foe) > 2 && ready(g, m, 'drag', 9)) { g.pullPlayer(m, 3, 'A rope of water takes you by the ankle and pulls!'); return true; }
+        return false;
+      },
+    },
+  });
+  guardian('temple', 'ithmaal', 'Ithmaal, the Tidebound', { tidebound: {} }, { swim: true, spells: ['waterbolt'], only: (g, i) => !g.lv.tide || g.lv.tide.cells.includes(i), res: { cold: 1, pois: 1, elec: -1 } });
+  art('temple', 'tidecaller', 'archstaff', 'Tidecaller', 6, { power: 25 }, 'It drips, and the drops fall upwards.', { hue: 60 });
+  art('temple', 'pearl', 'amulet', 'Pearl of Breath', 0, {}, 'You can walk through deep water. Lava is still lava.', { hue: 330 });
+  art('temple', 'vestment', 'scalemail', 'Scaled Vestment', 7, { ev: 4 }, 'The scales move by themselves, a moment before the blow.');
+
+  // ---- traps ----
+  const TRAPS = {
+    dart: { name: 'a dart trap', color: '#8fe05a', spring(g) { g.say('A dart bites into your neck!', 'bad'); g.hurt(g.p, g.rng.int(1, g.depth), 'phys', null, 'killed by a dart trap'); if (!g.over) g.poison(g.p, 6); } },
+    blade: { name: 'a blade trap', color: '#e8e8f0', spring(g) { g.say('Blades snap out of the floor!', 'bad'); g.hurt(g.p, g.rng.dice(2, g.depth), 'phys', null, 'cut down by a blade trap'); } },
+    alarm: { name: 'an alarm', color: '#ffd24a', spring(g) { g.say('A bell begins to ring, and does not stop. Everything here is awake!', 'bad'); for (const m of g.lv.mons) if (!m.ally && !g.def(m).inert && !g.def(m).boss) g.wake(m); } },
+    gate: { name: 'a shutter trap', color: '#c98a4a', spring(g) {
+      const l = g.lv, shut = []; l.t.forEach((v, i) => { const x = i % W, y = (i / W) | 0; if ((v === T.DOOR || v === T.OPEN) && i !== l.hall?.door && !g.monAt(x, y) && cheb({ x, y }, g.p) > 0 && cheb({ x, y }, g.p) <= 14) shut.push(i); });
+      for (const i of shut) l.t[i] = T.SEALED; l.melt = [...(l.melt || []), ...shut.map(i => ({ i, was: T.DOOR, tile: T.SEALED, at: g.turn + 15 }))]; g.floods = {}; g.look(); g.say(shut.length ? 'Iron shutters slam down over the doors!' : 'Something grinds in the walls, and gives up.', 'bad');
+    } },
+  };
+  DC.TRAPS = TRAPS;
+  // Traps go only where a way round them exists, and never beside a way out.
+  DC.setTraps = (l, gen, R, [lo, hi]) => {
+    const t = l.t.map((v, i) => (gen.dist[i] < 0 && walkable(v) ? T.WALL : v)), free = R.shuffle([...t.keys()].filter(i => t[i] === T.FLOOR && gen.dist[i] > 2 && !l.items.some(o => idx(o.x, o.y) === i) && DC.DIRS.every(([a, b]) => ![T.UP, T.DOWN, T.BRANCH, T.SEALED].includes(t[i + a + b * W])))), n = R.int(lo, hi); l.traps = [];
+    for (const at of free) { if (l.traps.length >= n) break; if (!l.traps.some(q => cheb({ x: q.at % W, y: (q.at / W) | 0 }, { x: at % W, y: (at / W) | 0 }) < 4) && DC.gen.tryPlace(t, [at], T.PILLAR)) l.traps.push({ at, kind: R.pick(['dart', 'dart', 'blade', 'blade', 'alarm', 'gate']) }); }
+  };
+  DC.trapTick = g => {
+    for (const q of g.lv.traps || []) if (!q.seen && cheb({ x: q.at % W, y: (q.at / W) | 0 }, g.p) <= 3 && g.vis[q.at] && (g.worn('gaugering') || g.rng.chance(0.2 + Math.max(0, g.stat('dex') - 10) * 0.02))) { q.seen = true; g.interrupt = true; g.say(`You notice ${TRAPS[q.kind].name}.`, 'warn'); }
+  };
+  DC.stepOnTrap = g => { const q = g.lv.traps?.find(q => q.at === idx(g.p.x, g.p.y)); if (!q) return; q.seen = true; g.interrupt = true; TRAPS[q.kind].spring(g); };
+
+  // ---- the Clockwork Vault ----
+  branch('clock', {
+    name: 'the Clockwork Vault', rune: 'Brass Rune', color: '#e0a860', hue: 345, guard: 'regulator', styles: ['gearworks', 'blocks', 'clockrune'], traps: [6, 10],
+    smell: 'Behind the wall, something ticks. The Clockwork Vault opens here.', intro: 'Every corner is exact. Watch the floor: whoever built this did not want guests.', omen: 'All the ticking on this floor is in step.',
+    fallen: 'The Regulator strikes thirteen, and stops.',
+    stock(g, l, gen, { R }) { DC.setTraps(l, gen, R, this.traps); },
+    theme: { liquid: 'lava', wall: 'brick', floor: 'plate', pal: { wall: [140, 104, 58], top: [58, 44, 30], floor: [128, 116, 98], accent: [230, 170, 80] }, light: '255,220,160', deco: ['crack', 'rune', 'pebble'] },
+  });
+  const BRASS = { pois: 2, necro: 2, elec: -1 };
+  beast('clock', 'sentinel', 'brass sentinel', 'guard', { freq: 11, res: BRASS });
+  beast('clock', 'springhound', 'spring hound', 'fast', { freq: 10, group: 2, traits: { charge: { every: 6, say: 'uncoils and leaps at you' } }, res: BRASS });
+  beast('clock', 'repeater', 'repeater', 'caster', { freq: 9, ranged: { dmg: 8, name: 'steel bolt', color: '#e8d9a0' }, res: BRASS });
+  beast('clock', 'mender', 'mender', 'caster', { freq: 7, traits: { heal: { every: 5, n: 0.25 } }, res: BRASS });
+  beast('clock', 'shieldauto', 'shield automaton', 'guard', { freq: 8, traits: { front: {} }, res: BRASS });
+  beast('clock', 'beetle', 'bomb beetle', 'swarm', { freq: 9, group: 3, traits: { bomb: {} }, res: BRASS });
+  const turnOf = (m, foe) => Math.round(Math.atan2(foe.y - m.y, foe.x - m.x) / (Math.PI / 4)), off = (a, b) => ((a - b + 12) % 8) - 4; // eighths of a circle
+  Object.assign(DC.TRAITS, {
+    // Its shield covers the side it faces. It turns one eighth of a circle each turn.
+    front: {
+      onTurn(g, m, prm, foe) { if (!foe) return false; const to = turnOf(m, foe); if (m.f == null) m.f = to; else { const d = off(to, m.f); if (d) m.f += Math.sign(d); } return false; },
+      soften: (g, m, prm, el, src) => (m.f != null && src && !m.st.stun && m.state !== 'sleep' && Math.abs(off(turnOf(m, src), m.f)) <= 1 ? 0.3 : 1),
+    },
+    bomb: { onDeath(g, m) { const hd = g.def(m).hd; g.telegraph({ x: m.x, y: m.y, turns: 2, rad: 1, cells: g.disc(m.x, m.y, 1), dmg: [hd, hd * 3], el: 'fire', color: '#ff8a2a', cause: 'blown up by a bomb beetle', what: 'A bomb beetle is about to blow up here!', hit: 'The beetle blows up beside you!' }, 'The beetle rolls over, hissing. It is about to blow up!'); } },
+    // Six turns, always the same, so its rhythm can be learned.
+    regulator: {
+      onSee(g) { g.say('A tower of brass turns its one face to you. The Regulator begins to count.', 'boss'); g.say('It always strikes in the same order: cross, step, ring, step, bolt, rest. Hit it while it rests.', 'boss'); return true; },
+      soften: (g, m) => (m.beat === 5 ? 1.75 : 1),
+      onTurn(g, m, prm, foe) {
+        if (!foe || !g.sees(m)) return false; m.beat = ((m.beat ?? -1) + 1) % 6; const f = g.isPlayer(foe) ? foe : g.p, tel = (cells, txt, rad) => g.telegraph({ x: f.x, y: f.y, turns: 3, rad, cells, share: 0.22, soft: true, el: 'phys', color: '#ffd9a0', cause: 'struck by the Regulator', what: 'The Regulator is about to strike here!', hit: 'The hammer comes down on you!' }, txt);
+        if (m.beat === 0) { const cells = [[f.x, f.y]]; for (const [dx, dy] of DC.DIRS.slice(0, 4)) for (let x = f.x + dx, y = f.y + dy; walkable(g.tile(x, y)); x += dx, y += dy) cells.push([x, y]); tel(cells, 'One. Rails light up in the floor, crossing under you.', 0); return true; }
+        if (m.beat === 2) { const cells = g.disc(m.x, m.y, 2).filter(([x, y]) => x !== m.x || y !== m.y); tel(cells, 'Three. Hammers rise in a ring around the Regulator.', 0); return true; }
+        if (m.beat === 4) { g.monShoot(m, g.def(m), foe, 10 + g.def(m).hd * 1.6, 'elec', 'a white arc', '#fff27a'); return true; }
+        if (m.beat === 5) { g.say('Six. The Regulator winds itself up. Its case stands open.', 'good'); return true; }
+        return false;
+      },
+    },
+  });
+  guardian('clock', 'regulator', 'The Regulator', { regulator: {} }, { res: { pois: 2, necro: 2, elec: -1 } });
+  art('clock', 'mainspring', 'arbalest', 'Mainspring', 6, {}, 'It shoots a quarter faster than any other.');
+  art('clock', 'regplate', 'crystalplate', 'Regulator\'s Plate', 6, {}, 'Nothing can slow you.', { hue: 40 });
+  art('clock', 'gaugering', 'ring', 'Gauge Ring', 0, { slay: 5 }, 'You see every trap.', { hue: 40 });
 })();

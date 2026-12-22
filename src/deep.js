@@ -81,8 +81,8 @@
   DC.MSPELLS.starbolt = { dmg: 1.7, el: 'arcane', name: 'a cold star', color: '#b48bff' };
   for (const k of ['golem', 'deathknight', 'demon', 'frostwraith']) M[k].depth = [M[k].depth[0], 13];
   const fixed = (k, title, spr, hd, hp, ac, ev, dmg, extra) => (M[k] = { name: title, spr, hd, hp, ac, ev, dmg, speed: 100, depth: [15, 15], freq: 0, ...extra });
-  fixed('hunter', 'dusk hunter', 'm_hunter', 13, 90, 8, 14, 32, { speed: 110, noxp: true, traits: { relentless: {} }, res: { pois: 1, necro: 1 } });
-  fixed('eclipse', 'The Eclipse', 'b_eclipse', 22, 1000, 14, 12, 54, { spells: ['starbolt'], unique: true, boss: true, scale: 2.1, traits: { eclipse: {} }, res: { fire: 1, cold: 1, pois: 2, necro: 1 } });
+  fixed('hunter', 'dusk hunter', 'm_hunter', 13, 90, 8, 14, 36, { speed: 110, noxp: true, traits: { relentless: {} }, res: { pois: 1, necro: 1 } });
+  fixed('eclipse', 'The Eclipse', 'b_eclipse', 22, 1150, 14, 12, 60, { spells: ['starbolt'], unique: true, boss: true, scale: 2.1, traits: { eclipse: {} }, res: { fire: 1, cold: 1, pois: 2, necro: 1 } });
   fixed('eclipseshard', 'Shard of the Eclipse', 'm_eclipseshard', 17, 75, 10, 12, 24, { unique: true, fly: true, scale: 1.2, traits: { shard: {} }, res: { fire: 1, pois: 2 } });
 
   // ---- places ----

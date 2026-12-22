@@ -79,4 +79,52 @@
     for (let k = R.int(5, 8); k--;) { const x = R.int(4, 13) * R.pick([-1, 1]), y = R.int(9, 17); if (t[idx(CX + x, y)] === T.FLOOR) DC.gen.tryPlace(t, [idx(CX + x, y)], T.PILLAR); }
     return l;
   } };
+
+  // ---- the Sunken Temple ----
+  // Every shallow tile here is tidal. The dry stone alone must still join every way in and out.
+  DC.tideOk = (t, up, goals) => { const h = t.map(v => (v === T.SHALLOW ? T.WATER : v)), d = DC.flood(h, up % W, (up / W) | 0); return goals.every(i => i == null || i < 0 || d[i] >= 0); };
+  DC.temple = (t, R, { up, down, extra }) => DC.tideOk(t, up, [down, extra.door && extra.door + W, ...t.map((v, i) => (v === T.BRANCH ? i : -1))]);
+  // Halls in three rows. Walkways cross them, over water that is deep in the middle and tidal elsewhere.
+  DC.LAYOUTS.causeway = { lakes: [0, 0], doors: 0.2, gen: (t, R) => {
+    const rooms = [], mids = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+      if ((r !== 1 || c !== 1) && R.chance(0.12)) continue;
+      const w = R.int(12, 16), h = R.int(8, 10), x = 2 + c * 19 + R.int(0, 17 - w), y = 2 + r * 12 + R.int(0, 11 - h), cx = x + (w >> 1), cy = y + (h >> 1), wet = R.chance(0.68);
+      for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) {
+        const walk = Math.abs(a - cx) < 1 || Math.abs(b - cy) < 1 || a === cx + 1 || b === cy + 1, rim = a === x || b === y || a === x + w - 1 || b === y + h - 1;
+        put(t, a, b, !wet || walk ? T.FLOOR : rim || R.chance(0.45) ? T.SHALLOW : T.WATER);
+      }
+      if (!wet) { rooms.push({ x, y, w, h, shape: 'rect' }); for (const [a, b] of [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3]]) put(t, x + a, y + b, T.PILLAR); }
+      mids.push([cx, cy]);
+    }
+    linkAll(mids, (a, b) => corridor(t, R, a, b, R.chance(0.4)), R, 3);
+    return { rooms: [] };
+  } };
+  DC.LAYOUTS.templerune = { ...RUNE, gen: (t, R) => {
+    const l = runeFloor(t, R, { shape: 'rect', w: [28, 32], h: [14, 15] }), a = l.extra.arena, x1 = CX - R.int(6, 8), x2 = CX + R.int(6, 8), dry = (x, y) => y < 8 || y > a.y + a.h - 3 || Math.abs(x - x1) < 1.5 && x <= x1 + 1 || Math.abs(x - x2) < 1.5 && x >= x2 - 1;
+    for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) if (t[idx(x, y)] === T.FLOOR && !dry(x, y)) put(t, x, y, T.SHALLOW);
+    for (let k = R.int(3, 5); k--;) { const x = CX + R.int(9, 12) * R.pick([-1, 1]), y = R.int(10, a.y + a.h - 5); for (const [p, q] of [[0, 0], [1, 0], [0, 1]]) if (t[idx(x + p, y + q)] === T.SHALLOW) put(t, x + p, y + q, T.WATER); }
+    return l;
+  } };
+
+  // ---- the Clockwork Vault ----
+  // One quarter is drawn, and mirrored twice.
+  DC.LAYOUTS.gearworks = { lakes: [0, 0], doors: 0, gen: (t, R) => {
+    const q = [], room = (x, y, w, h) => { const r = { x, y, w, h, shape: 'rect' }; for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) put(t, a, b, T.FLOOR); q.push(r); return r; };
+    const hall = (x1, y1, x2, y2) => { for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) put(t, x, y1, T.FLOOR); for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) put(t, x2, y, T.FLOOR); };
+    const a = room(R.int(2, 3), R.int(2, 3), R.int(8, 10), R.int(5, 6)), b = room(R.int(15, 17), R.int(2, 3), R.int(7, 9), R.int(4, 6)), c = room(R.int(2, 4), R.int(12, 13), R.int(7, 9), R.int(5, 7));
+    const [ax, ay] = centre(a), [bx, by] = centre(b), [cx, cy] = centre(c); hall(ax, ay, bx, by); hall(ax, ay, ax, cy); hall(bx, by, 29, by); hall(cx, cy, cx, 19); hall(cx, cy, 24, cy); hall(bx, by, bx, 19); hall(bx, 19, 29, 19);
+    for (const r of [a, b, c]) if (r.w > 7 && r.h > 4) for (const [x, y] of [[1, 1], [r.w - 2, r.h - 2], [r.w - 2, 1], [1, r.h - 2]]) put(t, r.x + x, r.y + y, T.PILLAR);
+    // Doors where a hall leaves a room.
+    for (const r of [a, b, c]) for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++) { const i = idx(x, y); if ((x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) && t[i] === T.FLOOR && ((t[i - 1] === T.WALL && t[i + 1] === T.WALL) || (t[i - W] === T.WALL && t[i + W] === T.WALL)) && R.chance(0.7)) t[i] = T.DOOR; }
+    // The great gear in the middle: a round hall with teeth, and a hub.
+    for (let y = 11; y < 20; y++) for (let x = 20; x < 30; x++) { const d = Math.hypot(x - 29.5, (y - 19.5) * 1.15); if (d < 9) put(t, x, y, d < 2 ? T.PILLAR : d > 7 && (x + y) % 3 === 0 ? T.PILLAR : T.FLOOR); }
+    for (let y = 1; y < 20; y++) for (let x = 1; x < 30; x++) { const v = t[idx(x, y)]; put(t, W - 1 - x, y, v); put(t, x, H - 1 - y, v); put(t, W - 1 - x, H - 1 - y, v); }
+    return { rooms: [] };
+  } };
+  DC.LAYOUTS.clockrune = { ...RUNE, doors: 0.5, gen: (t, R) => {
+    const l = runeFloor(t, R, { shape: 'rect', w: [26, 30], h: [13, 15] }), a = l.extra.arena, s = R.int(4, 5);
+    for (let y = a.y + 3; y < a.y + a.h - 2; y += s) for (let k = 1; k * s < a.w / 2 - 1; k++) for (const x of [CX - k * s, CX + k * s]) if (k % 2 === (((y - a.y) / s) | 0) % 2) put(t, x, y, T.PILLAR);
+    return l;
+  } };
 })();

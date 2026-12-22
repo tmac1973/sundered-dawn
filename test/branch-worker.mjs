@@ -11,6 +11,7 @@ for (const [place, a, b] of workerData) for (let seed = a; seed < b; seed++) {
   }
   const d = DC.flood(l.t, up % W, (up / W) | 0); if (l.t.some((v, i) => DC.walkable(v) && d[i] < 0)) note('cut off');
   if (!h && d[l.exits[1].at] < 15) note('stairs too close');
+  if (id === 'temple') { const hi = l.t.map(v => (v === T.SHALLOW ? T.WATER : v)), e = DC.flood(hi, up % W, (up / W) | 0); if (l.exits.some(x => e[x.at] < 0)) note('stairs cut off at high tide'); if (h && e[l.extra.rune[0] + l.extra.rune[1] * W] < 0) note('rune cut off at high tide'); if (h && l.t[DC.idx(...l.extra.boss)] !== T.SHALLOW) note('guardian on dry stone'); }
   if (l.t.some((v, i) => v === T.ICE && inside(i))) note('ice in the rune chamber');
   if (l.t.includes(T.ICE)) {
     if (!DC.slideOk(l.t, up)) note('ice trap'); l.t.forEach((v, i) => { if (v === T.ICE && DC.DIRS.some(([x, y]) => [T.DOOR, T.OPEN, T.UP, T.DOWN, T.BRANCH].includes(l.t[i + x + y * W]))) note('ice by an exit'); });

@@ -92,6 +92,7 @@
         if (t === T.CHEST) this.spr(c, 'f_chest', '', X, Y, S, 0.9);
         if (t === T.ALTAR) { const d = DC.GODS[l.altars[idx(x, y)]], own = DC.SPRITES[d.spr]; this.spr(c, own ? d.spr : 'f_altar', own ? '' : d.tint, X, Y, S, 1); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 1.6, '255,230,170', 0.16]); }
       }
+      for (const q of l.traps || []) if (q.seen && seen(q.at % W, (q.at / W) | 0)) { const X = (q.at % W) * S - ox, Y = ((q.at / W) | 0) * S - oy, u = S / 16; c.fillStyle = 'rgba(10,8,16,.75)'; c.fillRect(X + u * 3, Y + u * 3, u * 10, u * 10); c.fillStyle = DC.TRAPS[q.kind].color; for (const [a, b, w, h] of { dart: [[7, 4, 2, 8], [5, 6, 6, 1]], blade: [[4, 4, 8, 2], [4, 7, 8, 2], [4, 10, 8, 2]], alarm: [[6, 4, 4, 5], [5, 9, 6, 2], [7, 11, 2, 1]], gate: [[4, 4, 1, 8], [7, 4, 1, 8], [10, 4, 1, 8], [4, 5, 7, 1], [4, 9, 7, 1]] }[q.kind]) c.fillRect(X + u * a, Y + u * b, u * w, u * h); }
       // Things lying about. Corpses and items stay drawn where last seen.
       for (const o of l.corpses) if (g.vis[idx(o.x, o.y)]) {
         const d = DC.MONSTERS[o.k]; c.save(); c.globalAlpha = 0.55; c.translate((o.x + 0.5) * S - ox, (o.y + 0.65) * S - oy); c.rotate(Math.PI / 2); c.scale(0.6, 0.75);
@@ -121,6 +122,7 @@
         c.globalAlpha = m.raised ? 0.85 : 1;
         this.spr(c, d.spr, m.raised ? 'sepia(1) hue-rotate(70deg) saturate(1.6)' : d.tint || '', X, Y + bob, S, (d.scale || 1) * (m.small ? 0.65 : 1));
         c.globalAlpha = 1;
+        if (d.traits?.front && m.f != null && m.state !== 'sleep') { const a = m.f * Math.PI / 4; c.strokeStyle = '#ffd9a0'; c.lineWidth = Math.max(2, S / 10); c.beginPath(); c.arc(X + S / 2, Y + S / 2, S * 0.46, a - 0.95, a + 0.95); c.stroke(); } // the side its shield covers
         if (m.hp < m.max) { const w = S * 0.8; c.fillStyle = '#000a'; c.fillRect(X + S * 0.1, Y + S - 4, w, 4); const f = m.hp / m.max; c.fillStyle = m.ally ? '#5fd0a0' : f > 0.6 ? '#7ed957' : f > 0.3 ? '#f0b43c' : '#ee4b4b'; c.fillRect(X + S * 0.1 + 1, Y + S - 3, (w - 2) * f, 2); }
         const tag = m.ally ? ['♥', '#7dffb8'] : d.inert ? null : m.state === 'sleep' ? ['z', '#a9c7ff'] : m.state === 'wander' ? ['?', '#ffe27a'] : m.st.stun ? ['✶', '#ffe27a'] : m.st.fear ? ['!', '#fff'] : m.st.conf ? ['~', '#ff9cf0'] : null;
         if (tag) this.text(c, tag[0], X + S * 0.86, Y + S * 0.24, tag[1], S * 0.28);

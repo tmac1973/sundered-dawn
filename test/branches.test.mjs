@@ -78,6 +78,39 @@ test('branch monsters use their tricks', () => {
   const g = arena(), s = add(g, 'sac', 32, 20); g.hurt(s, 9999, 'phys', g.p); assert.equal(g.lv.mons.filter(m => m.k === 'drone').length, 2);
   const z = add(g, 'sleeper', 34, 24, { state: 'sleep' }); g.act(z); assert.equal(z.state, 'sleep'); z.x = 31; z.y = 21; g.look(); g.act(z); assert.equal(z.state, 'hunt');
 });
+test('the tide turns, warns, spares whoever stands in it, and always drains fully', () => {
+  const g = visit('temple', 1), q = g.lv.tide, low = g.lv.t.slice(); g.lv.mons = []; assert.ok(q.cells.length > 20); g.p.x = q.cells[0] % W; g.p.y = (q.cells[0] / W) | 0; const o = q.cells.find(i => i !== q.cells[0]), m = add(g, 'ogre', o % W, (o / W) | 0); m.st.stun = 999; g.floods = {};
+  for (let i = 0; i < 61; i++) { g.lv.mons = [m]; g.p.hp = 9999; g.wait(); } assert.ok(q.high); assert.ok(g.log.some(m => /5 turns the tide comes in/.test(m.txt)));
+  assert.equal(g.lv.t[q.cells[0]], T.SHALLOW); assert.equal(g.lv.t[o], T.SHALLOW); assert.ok(q.cells.filter(i => g.lv.t[i] === T.WATER).length >= q.cells.length - 2);
+  for (let i = 0; i < 60; i++) { g.lv.mons = []; g.p.hp = 9999; g.wait(); } assert.ok(!q.high); assert.deepEqual(g.lv.t, low);
+});
+test('Ithmaal keeps to tidal water: safe at high tide, open at low tide on every tile', () => {
+  const g = visit('temple'), m = g.lv.mons.find(m => m.k === 'ithmaal'), q = g.lv.tide; g.lv.mons = [m]; m.state = 'hunt'; g.p.x = 30; g.p.y = 7; g.floods = {}; g.look();
+  for (let i = 0; i < 120; i++) { g.p.hp = 9999; g.p.st = {}; g.wait(); assert.ok(q.cells.includes(idx(m.x, m.y)), 'left the tide'); const hp = m.hp; g.hurt(m, 5, 'arcane', g.p); assert.equal(m.hp < hp, g.lv.t[idx(m.x, m.y)] !== T.WATER); m.hp = m.max; if (!q.high) for (const i of q.cells) assert.equal(g.lv.t[i], T.SHALLOW); }
+});
+test('the Pearl of Breath walks through water, not lava', () => {
+  const g = arena(); g.lv.t[idx(31, 20)] = T.WATER; g.lv.t[idx(32, 20)] = T.LAVA; assert.equal(g.move(1, 0), false); g.p.equip.amulet = g.makeArt('pearl'); assert.ok(g.move(1, 0)); assert.equal(g.p.x, 31); assert.equal(g.move(1, 0), false); assert.equal(g.unequip('amulet'), false, 'not while the water is over your head'); const other = g.makeItem('amulet'); g.p.inv.push(other); assert.equal(g.equip(other), false); g.move(-1, 0); assert.ok(g.unequip('amulet'));
+});
+test('each trap works, is noticed, and is walked around', () => {
+  for (const kind in DC.TRAPS) {
+    const g = arena(); g.lv.traps = [{ at: idx(31, 20), kind }]; g.lv.t[idx(35, 20)] = T.DOOR; const o = add(g, 'ogre', 45, 30, { state: 'sleep' }); g.p.hp = 9999; g.move(1, 0); assert.ok(g.lv.traps[0].seen);
+    if (kind === 'dart' || kind === 'blade') assert.ok(g.p.hp < 9999); if (kind === 'dart') assert.ok(g.p.st.pois); if (kind === 'alarm') assert.notEqual(o.state, 'sleep');
+    if (kind === 'gate') { assert.equal(g.lv.t[idx(35, 20)], T.SEALED); for (let i = 0; i < 16; i++) g.wait(); assert.equal(g.lv.t[idx(35, 20)], T.DOOR); }
+  }
+  const g = arena(); g.lv.traps = [{ at: idx(33, 20), kind: 'blade' }]; for (let i = 0; i < 60 && !g.lv.traps[0].seen; i++) g.wait(); assert.ok(g.lv.traps[0].seen); g.lv.seen.fill(1); let n = 0; while (g.p.x !== 36 && n++ < 20) { g.travel(36, 20); assert.notEqual(idx(g.p.x, g.p.y), idx(33, 20)); } assert.equal(g.p.x, 36);
+  for (let y = 0; y < 40; y++) if (y !== 20) g.lv.t[idx(33, y)] = T.WALL; g.floods = {}; assert.equal(g.travel(30, 20), false); assert.match(g.log.at(-1).txt, /over a trap/);
+  for (let seed = 1; seed <= 20; seed++) { const v = visit('clock', 1 + (seed % 3), { seed }); assert.ok(v.lv.traps.length >= 6 && v.lv.traps.length <= 10); for (const q of v.lv.traps) for (const e of v.lv.exits) assert.ok(Math.max(Math.abs(q.at % W - e.at % W), Math.abs(((q.at / W) | 0) - ((e.at / W) | 0))) > 1); }
+});
+test('clockwork tricks: the shield has a front, beetles blow up late, the Regulator keeps time', () => {
+  let g = arena(), m = add(g, 'shieldauto', 31, 20); g.act(m); assert.ok(g.softened(m, 'phys', g.p) < 1); assert.equal(g.softened(m, 'phys', { x: 32, y: 20 }), 1);
+  g = arena(); m = add(g, 'beetle', 31, 20); g.hurt(m, 9999, 'phys', g.p); assert.equal(g.telegraphs.length, 1); g.p.hp = 60; g.lv.mons = []; g.wait(); g.wait(); g.wait(); assert.ok(g.p.hp < 58);
+  g = arena(); m = add(g, 'regulator', 33, 20, { D: 14 }); const beats = []; for (let i = 0; i < 12; i++) { g.p.hp = 9999; g.act(m); beats.push(m.beat); } assert.deepEqual(beats, [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]); assert.equal(g.softened(m, 'phys', g.p), 1.75);
+});
+test('a save with every floor visited is small and quick, and loads the same', () => {
+  const g = DC.fixture({ seed: 11 }); for (let n = 1; n <= 15; n++) g.enter(`main:${n}`); for (const b of g.plan.branches) for (let n = 1; n <= 3; n++) g.enter(`${b.id}:${n}`); assert.equal(Object.keys(g.levels).length, 15 + 3 * g.plan.branches.length); for (const l of Object.values(g.levels)) l.seen = l.seen.map((_, i) => (i * 7) % 3 ? 1 : 0);
+  g.save(); const at = performance.now(), s = g.save(), took = performance.now() - at; assert.ok(s.length < 4e6, `${s.length} bytes`); assert.ok(took < 50, `${took} ms`); const b = Game.load(s); assert.deepEqual(b.lv.t, g.lv.t); for (const k in g.levels) { assert.deepEqual(b.levels[k].t, g.levels[k].t); if (k !== g.place) assert.deepEqual(b.levels[k].seen, g.levels[k].seen); assert.equal(b.levels[k].mons.length, g.levels[k].mons.length); }
+  const plain = JSON.parse(s); for (const k in plain.levels) { plain.levels[k].t = g.levels[k].t; plain.levels[k].seen = g.levels[k].seen; } assert.deepEqual(Game.load(JSON.stringify(plain)).lv.t, g.lv.t, 'older saves hold plain lists');
+});
 test('journeys cross floors, and a game from before the branches needs no runes', () => {
   const g = DC.fixture({ seed: 9 }); g.enter('main:12'); g.lv.mons = []; g.levels['main:11'].mons = []; for (const l of Object.values(g.levels)) l.seen.fill(1); g.look();
   g.levels['main:10'] ||= g.stock('main:10'); let n = 0; while (g.place !== 'main:11' && n++ < 300) { g.lv.mons = []; g.p.hp = 9999; assert.ok(g.journey('main:11')); } assert.equal(g.place, 'main:11');
