@@ -64,3 +64,5 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
   #play { grid-template: minmax(0, 1fr) 110px 190px / 1fr; } #side { grid-row: 3; grid-column: 1; border-left: 0; } #mini { max-width: 240px; }
   .cols, .inv, .two { grid-template-columns: 1fr; } .grid, .bgs { grid-template-columns: repeat(3, 1fr); } .bossart { width: 180px; height: 180px; } h1 { font-size: 42px; }
 }
+
+#place.flee { color: #ff7a5c; font-weight: bold; animation: flee 0.8s infinite alternate; } @keyframes flee { to { color: #ffd24a; } }

@@ -46,7 +46,8 @@
           return true;
         }
         g.lichDead = true;
-        g.say('Vorthas crumbles. "At last," he says, and means it. The Orb is yours to take!', 'good');
+        if (g.plan.finale === 'deep') { g.say('Vorthas crumbles. "I was not keeping the dawn from you," he says. "I was keeping you from what ate it." A black key falls from his ribs.', 'boss'); g.dropAt(m.x, m.y, g.makeItem('key')); }
+        else g.say('Vorthas crumbles. "At last," he says, and means it. The Orb is yours to take!', 'good');
         for (const x of l.mons) if (!x.ally && x !== m && g.def(x).undead) x.hp = 0;
         l.mons = l.mons.filter(x => x.hp > 0 || x === m);
       },

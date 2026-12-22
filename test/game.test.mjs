@@ -103,8 +103,8 @@ test('resistance halves, immunity stops, weakness adds', () => {
   assert.equal(dmg('skeleton', 'cold'), 10); assert.equal(dmg('salamander', 'fire'), 0); assert.equal(dmg('salamander', 'cold'), 30);
 });
 
-test('the Orb refuses you until the Lich King is dead for good', () => {
-  const g = arena(); g.levels['main:10'] = g.lv; g.place = 'main:10';
+test('an old game still ends on floor 10', () => {
+  const g = arena(); g.plan.finale = 'floor10'; g.levels['main:10'] = g.lv; g.place = 'main:10';
   const lich = add(g, 'lich', 33, 20); add(g, 'phylactery', 40, 25);
   g.dropAt(30, 20, g.makeItem('orb')); g.pickup(); assert.equal(g.over, null);
   g.hurt(lich, 9999, 'phys', g.p);

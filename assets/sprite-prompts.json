@@ -204,52 +204,76 @@
   },
   "u_lasthound": {
    "kind": "creature",
-   "prompt": "A huge monstrous spectral hunting hound, gaunt ribs, shaggy bone-white fur, blood-red pointed ears, burning red eyes, open snarling jaws with long fangs, broken iron chain hanging from a spiked collar, terrifying."
+   "prompt": "A huge monstrous spectral hunting hound, gaunt ribs, shaggy bone-white fur, blood-red pointed ears, burning red eyes, open snarling jaws with long fangs, broken iron chain hanging from a spiked collar, terrifying.",
+   "seed": 21158,
+   "pick": 2
   },
   "m_pilgrim": {
    "kind": "creature",
-   "prompt": "Hollow Pilgrim: a grey hooded robed figure with an empty black hole where the face and chest should be, walking staff, pale ash skin hands."
+   "prompt": "Hollow Pilgrim: a grey hooded robed figure with an empty black hole where the face and chest should be, walking staff, pale ash skin hands.",
+   "seed": 4877,
+   "pick": 1
   },
   "m_shardhound": {
    "kind": "creature",
-   "prompt": "Shard Hound: a lean dog-like beast made of jagged violet crystal shards, glowing white cracks."
+   "prompt": "Shard Hound: a lean dog-like beast made of jagged violet crystal shards, glowing white cracks.",
+   "seed": 727917,
+   "pick": 2
   },
   "m_lighteater": {
    "kind": "creature",
-   "prompt": "Light-Eater: a black shadow creature like a floating ink cloud with a wide white-toothed mouth and long thin arms."
+   "prompt": "Light-Eater: a black shadow creature like a floating ink cloud with a wide white-toothed mouth and long thin arms.",
+   "seed": 869368,
+   "pick": 2
   },
   "m_unmade": {
    "kind": "creature",
-   "prompt": "Unmade Knight: a black suit of plate armour broken in floating pieces, pale light shining between the pieces, broken greatsword."
+   "prompt": "Unmade Knight: a black suit of plate armour broken in floating pieces, pale light shining between the pieces, broken greatsword.",
+   "seed": 355774,
+   "pick": 1
   },
   "m_gwisp": {
    "kind": "thing",
-   "prompt": "One dark violet sphere like a tiny black planet with a bright glowing violet ring around it and small stones orbiting. Only the sphere and ring."
+   "prompt": "One dark violet sphere like a tiny black planet with a bright glowing violet ring around it and small stones orbiting. Only the sphere and ring.",
+   "seed": 967335,
+   "pick": 1
   },
   "m_mirrorshade": {
    "kind": "creature",
-   "prompt": "Mirror Shade: a humanoid made of polished silver mirror glass with a dark outline, blank reflective face, holding a mirror sword."
+   "prompt": "Mirror Shade: a humanoid made of polished silver mirror glass with a dark outline, blank reflective face, holding a mirror sword.",
+   "seed": 806642,
+   "pick": 1
   },
   "m_choir": {
    "kind": "creature",
-   "prompt": "Dawnless Choir: three fused robed ghosts with open singing mouths and no eyes, pale lavender robes, one body."
+   "prompt": "Dawnless Choir: three fused robed ghosts with open singing mouths and no eyes, pale lavender robes, one body.",
+   "seed": 429867,
+   "pick": 1
   },
   "m_colossus": {
    "kind": "creature",
-   "prompt": "Broken Colossus: a gigantic cracked white marble statue warrior missing one arm, violet light in the cracks, heavy fists."
+   "prompt": "Broken Colossus: a gigantic cracked white marble statue warrior missing one arm, violet light in the cracks, heavy fists.",
+   "seed": 523446,
+   "pick": 1
   },
   "m_hunter": {
    "kind": "creature",
-   "prompt": "Dusk Hunter: a tall lean black-armoured demon hunter with a violet burning blindfold, long curved spear, ragged cape."
+   "prompt": "Dusk Hunter: a tall lean black-armoured demon hunter with a violet burning blindfold, long curved spear, ragged cape.",
+   "seed": 513435,
+   "pick": 2
   },
   "b_eclipse": {
    "kind": "creature",
    "prompt": "The Eclipse: a terrifying cosmic being, a black sun disc with a burning golden corona as its head, tall robed body of dark night sky and broken gold armour, six long arms, floating.",
-   "big": true
+   "big": true,
+   "seed": 253351,
+   "pick": 1
   },
   "m_eclipseshard": {
    "kind": "thing",
-   "prompt": "One jagged shard of black glass from a dead sun, burning golden corona flames around its edge, a single glaring golden eye in the middle. Only the shard."
+   "prompt": "One jagged shard of black glass from a dead sun, burning golden corona flames around its edge, a single glaring golden eye in the middle. Only the shard.",
+   "seed": 699215,
+   "pick": 2
   },
   "m_drone": {
    "kind": "creature",
@@ -429,7 +453,9 @@
   },
   "m_blade": {
    "kind": "thing",
-   "prompt": "One ghostly longsword made of glowing pale blue light, point down, trailing blue mist from the blade. Only the sword."
+   "prompt": "One ghostly longsword made of glowing pale blue light, point down, trailing blue mist from the blade. Only the sword.",
+   "seed": 874828,
+   "pick": 1
   },
   "m_warbear": {
    "kind": "creature",
@@ -493,11 +519,15 @@
   },
   "i_key": {
    "kind": "item",
-   "prompt": "A big ornate old iron and gold key with a small skull in the bow, diagonal."
+   "prompt": "A big ornate old iron and gold key with a small skull in the bow, diagonal.",
+   "seed": 452974,
+   "pick": 1
   },
   "i_rune": {
    "kind": "item",
-   "prompt": "A flat round dark stone tablet with a carved glowing golden sunburst spiral in the middle."
+   "prompt": "A flat round dark stone tablet with a carved glowing golden sunburst spiral in the middle.",
+   "seed": 503609,
+   "pick": 1
   },
   "f_altar_kharos": {
    "kind": "altar",

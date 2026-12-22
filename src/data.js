@@ -145,6 +145,8 @@
     s_noise: { cat: 'scroll', name: 'noise', freq: 6, desc: 'Wakes the whole level.' },
 
     tome: { cat: 'tome', name: 'tome', spr: 'i_scroll', desc: 'Reading it teaches you two levels of its school of magic.' },
+    key: { cat: 'quest', name: 'the Jailer\'s Key', spr: 'i_key', desc: 'It opens the gate behind the throne.' },
+    rune: { cat: 'quest', name: 'a rune', spr: 'i_rune', desc: 'One of the locks on the last door.' },
     gold: { cat: 'gold', name: 'gold', spr: 'i_gold' },
     orb: { cat: 'orb', name: 'the Orb of Sundered Dawn', spr: 'i_orb', desc: 'What you came for.' },
   };
@@ -275,6 +277,7 @@
   DC.themeFor = place => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].theme(n); };
   DC.dangerOf = (plan, place) => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].danger(plan, n); };
   DC.isThrone = place => place === 'main:10';
+  DC.isLast = place => { const [b, n] = DC.splitPlace(place); return n === DC.PLACES[b].floors; };
   DC.dangerCap = place => 10; // out-of-depth monsters go no deeper than this. Never raise it for floors 1-10.
   DC.placeName = place => { const [b, n] = DC.splitPlace(place); return b === 'main' ? `floor ${n}` : `floor ${n} of ${DC.PLACES[b].name}`; };
 })();

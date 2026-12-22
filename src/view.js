@@ -3,7 +3,7 @@
   const DC = (globalThis.DC ??= {});
   const { T, W, H, idx, opaque } = DC;
   const hash = (x, y) => { let h = Math.imul(x * 374761393 + y * 668265263, 1274126177); return ((h ^ (h >>> 13)) >>> 0) % 997; };
-  const FLOORISH = t => t !== T.WALL;
+  const FLOORISH = t => t !== T.WALL && t !== T.SEALED;
 
   class View {
     constructor(cv, mini) { this.cv = cv; this.c = cv.getContext('2d'); this.mini = mini; this.zoom = 0; this.sets = {}; this.fx = []; this.pos = {}; this.cam = null; this.cursor = null; this.hover = null; this.shake = 0; }
@@ -61,13 +61,14 @@
         if (!seen(x, y)) continue;
         const t = at(x, y), h = hash(x, y), X = x * S - ox, Y = y * S - oy, frame = Math.floor(now / 380) % 4, quad = (x & 1) + (y & 1) * 2;
         const put = im => c.drawImage(im, X, Y, S, S);
-        if (t === T.WALL) {
+        if (t === T.WALL || t === T.SEALED) {
           const face = FLOORISH(at(x, y + 1)) && seen(x, y + 1);
           put(face ? ts.face[h % 6] : ts.top[h % 4]);
           c.fillStyle = 'rgba(255,255,255,.13)'; const e = Math.max(1, S / 24);
           if (FLOORISH(at(x, y - 1)) && seen(x, y - 1)) c.fillRect(X, Y, S, e);
           if (FLOORISH(at(x - 1, y)) && seen(x - 1, y)) c.fillRect(X, Y, e, S);
           c.fillStyle = 'rgba(0,0,0,.35)'; if (FLOORISH(at(x + 1, y)) && seen(x + 1, y)) c.fillRect(X + S - e, Y, e, S);
+          if (t === T.SEALED) { c.fillStyle = 'rgba(150,110,255,.16)'; c.fillRect(X, Y, S, S); c.fillStyle = `rgba(200,170,255,${0.25 + 0.15 * Math.sin(now / 700 + h)})`; const q = S / 8; c.fillRect(X + q * (1 + h % 5), Y + q * (1 + (h >> 3) % 5), q, q / 2); c.fillRect(X + q * (2 + (h >> 5) % 4), Y + q * (2 + (h >> 7) % 4), q / 2, q); continue; }
           if (face && h % 13 === 0) { this.torch(c, X, Y, S, now + h * 50); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S * 0.6, S * 2, theme.id === 'warrens' ? '120,255,190' : '255,170,80', 0.2]); }
           continue;
         }
@@ -76,6 +77,8 @@
         else if (t === T.SHALLOW) put(ts.shallow[frame][quad]);
         else if (t === T.DOOR) put(ts.door); else if (t === T.OPEN) put(ts.open);
         else if (t === T.DOWN) put(ts.down); else if (t === T.UP) put(ts.up);
+        else if (t === T.GATE) { put(ts.down); this.arch(c, X, Y, S, '#a86bff', now); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 2, '170,110,255', 0.25]); }
+        else if (t === T.RUNEDOOR) { put(ts.door); c.fillStyle = 'rgba(20,10,40,.55)'; c.fillRect(X, Y, S, S); this.runes(c, X, Y, S, g, now); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 2, '255,210,90', 0.25]); }
         else put(h % 9 === 0 ? ts.deco[h % ts.deco.length] : ts.floor[h % 6]);
         // Soft shade under and beside walls.
         if (FLOORISH(t) && t !== T.DOOR) {
@@ -151,6 +154,17 @@
       const u = S / 32, f = Math.floor(now / 110) % 3; c.fillStyle = '#4c2c14'; c.fillRect(X + 15 * u, Y + 18 * u, 2 * u, 8 * u); c.fillStyle = '#777'; c.fillRect(X + 14 * u, Y + 18 * u, 4 * u, 2 * u);
       c.fillStyle = '#e8641e'; c.fillRect(X + 14 * u, Y + (13 - f) * u, 4 * u, (5 + f) * u); c.fillStyle = '#ffd75a'; c.fillRect(X + 15 * u, Y + (15 - (f & 1)) * u, 2 * u, 3 * u);
     }
+    // A stone arch with a glow of its own, for gates and branch entrances.
+    arch(c, X, Y, S, color, now) {
+      const u = S / 16; c.fillStyle = '#17131f'; c.fillRect(X, Y, u * 3, S); c.fillRect(X + S - u * 3, Y, u * 3, S); c.fillRect(X, Y, S, u * 3);
+      c.globalAlpha = 0.65 + 0.3 * Math.sin(now / 400); c.fillStyle = color; c.fillRect(X + u, Y + u * 4, u, S - u * 5); c.fillRect(X + S - u * 2, Y + u * 4, u, S - u * 5); c.fillRect(X + u * 3, Y + u, S - u * 6, u); c.globalAlpha = 1;
+    }
+    // One mark for each rune the door wants, lit once you hold it.
+    runes(c, X, Y, S, g, now) {
+      const n = Math.max(1, g.plan.needs), have = g.quest.runes.length, u = S / 16;
+      for (let i = 0; i < n; i++) { const x = X + (S * (i + 1)) / (n + 1), on = i < have || !g.plan.needs; c.fillStyle = on ? '#ffd24a' : '#5b4a78'; c.globalAlpha = on ? 0.7 + 0.3 * Math.sin(now / 300 + i) : 1; c.fillRect(x - u, Y + u * 5, u * 2, u * 2); c.fillRect(x - u / 2, Y + u * 7, u, u * 4); }
+      c.globalAlpha = 1;
+    }
     cloud(c, q, X, Y, S, now) {
       const u = S / 16; for (let i = 0; i < 14; i++) {
         const h = hash(q.x * 31 + i, q.y * 17 + i * 7), t = (now / (q.el === 'fire' ? 420 : 1100) + h / 100) % 1, x = X + (h % 14) * u + Math.sin(now / 300 + i) * u, y = Y + S - t * S;
@@ -176,7 +190,7 @@
     minimap(g) {
       const cv = this.mini, l = g.lv, k = 4; if (cv.width !== W * k) { cv.width = W * k; cv.height = H * k; }
       const c = cv.getContext('2d'); c.fillStyle = '#0b0a10'; c.fillRect(0, 0, cv.width, cv.height);
-      const col = { [T.WALL]: '#3d3850', [T.WATER]: '#2f5f92', [T.SHALLOW]: '#5a84a4', [T.LAVA]: '#d2551e', [T.DOOR]: '#a8713a', [T.OPEN]: '#a8713a', [T.DOWN]: '#ffe27a', [T.UP]: '#fff', [T.ALTAR]: '#d58bff', [T.CHEST]: '#ffb13c', [T.PILLAR]: '#5b5570' };
+      const col = { [T.WALL]: '#3d3850', [T.WATER]: '#2f5f92', [T.SHALLOW]: '#5a84a4', [T.LAVA]: '#d2551e', [T.DOOR]: '#a8713a', [T.OPEN]: '#a8713a', [T.DOWN]: '#ffe27a', [T.UP]: '#fff', [T.ALTAR]: '#d58bff', [T.CHEST]: '#ffb13c', [T.PILLAR]: '#5b5570', [T.GATE]: '#b48bff', [T.RUNEDOOR]: '#ffd24a', [T.SEALED]: '#6b559c' };
       for (let i = 0; i < l.t.length; i++) if (l.seen[i]) { c.fillStyle = col[l.t[i]] || (g.vis[i] ? '#a79c86' : '#6d665a'); c.fillRect((i % W) * k, ((i / W) | 0) * k, k, k); }
       const dot = (o, s, r = 0) => { c.fillStyle = s; c.fillRect(o.x * k - r, o.y * k - r, k + r * 2, k + r * 2); };
       for (const o of l.items) if (l.seen[idx(o.x, o.y)]) dot(o, '#6fd8ff');

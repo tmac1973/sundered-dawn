@@ -7,6 +7,7 @@
     "sprites": "node tools/pack-sprites.mjs",
     "balance": "node tools/bot.mjs 3",
     "balance:check": "node tools/bot.mjs 8 --check",
+    "balance:deep": "node tools/bot.mjs --deep --check",
     "gen": "python3 tools/gen_sprites.py"
   }
 }

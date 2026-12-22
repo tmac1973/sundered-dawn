@@ -7,4 +7,5 @@ import '../src/traits.js';
 import '../src/uniques.js';
 import '../src/layouts.js';
 import '../src/vaults.js';
+import '../src/deep.js';
 import '../src/game.js';

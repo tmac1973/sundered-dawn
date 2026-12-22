@@ -30,9 +30,9 @@ test('1,000 floors of each layout are joined up and closed at the border', async
 
 test('neighbouring floors differ in layout, and every layout and vault turns up', () => {
   const styles = new Set(), vaults = new Set();
-  for (let seed = 1; seed <= 200; seed++) { let last = null; for (let d = 1; d <= 10; d++) { const l = DC.generate(seed, `main:${d}`, {}); assert.notEqual(l.style, last, `seed ${seed} floor ${d}`); last = l.style; styles.add(l.style); for (const v of l.vaults) vaults.add(v.id); } }
+  for (let seed = 1; seed <= 200; seed++) { let last = null; for (let d = 1; d <= 15; d++) { const l = DC.generate(seed, `main:${d}`, { finale: 'deep' }); assert.notEqual(l.style, last, `seed ${seed} floor ${d}`); last = l.style; styles.add(l.style); for (const v of l.vaults) vaults.add(v.id); } }
   assert.deepEqual([...Object.keys(DC.LAYOUTS)].filter(k => !styles.has(k)), []);
-  assert.deepEqual(DC.VAULTS.filter(v => v.danger[0] <= 10 && !vaults.has(v.id)).map(v => v.id), []);
+  assert.deepEqual(DC.VAULTS.filter(v => v.danger[0] <= 15 && !vaults.has(v.id)).map(v => v.id), []);
 });
 
 test('same seed gives the same level, different seeds differ', () => {

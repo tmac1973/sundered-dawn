@@ -29,12 +29,13 @@
     return (h ^ (h >>> 13)) >>> 0;
   };
 
-  const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, SHALLOW: 5, LAVA: 6, DOWN: 7, UP: 8, ALTAR: 9, CHEST: 10, PILLAR: 11 };
+  const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, SHALLOW: 5, LAVA: 6, DOWN: 7, UP: 8, ALTAR: 9, CHEST: 10, PILLAR: 11, GATE: 12, RUNEDOOR: 13, SEALED: 14, BRANCH: 15, ICE: 16 };
   const W = 60, H = 40;
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
   const isDeep = t => t === T.WATER || t === T.LAVA;
-  const walkable = (t, fly) => t !== T.WALL && t !== T.PILLAR && t !== T.CHEST && (fly || !isDeep(t));
-  const opaque = t => t === T.WALL || t === T.DOOR || t === T.PILLAR;
+  const solid = new Set([T.WALL, T.PILLAR, T.CHEST, T.RUNEDOOR, T.SEALED]);
+  const walkable = (t, fly) => !solid.has(t) && (fly || !isDeep(t));
+  const opaque = t => t === T.WALL || t === T.DOOR || t === T.PILLAR || t === T.RUNEDOOR || t === T.SEALED;
   const idx = (x, y) => y * W + x;
   const inside = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
 
@@ -194,7 +195,7 @@
   }
 
   function tryGenerate(gameSeed, seed, place, plan) {
-    const R = new Rng(seed), theme = DC.themeFor(place), throne = DC.isThrone(place), t = new Array(W * H).fill(T.WALL);
+    const R = new Rng(seed), theme = DC.themeFor(place), throne = DC.isThrone(place), last = DC.isLast(place), t = new Array(W * H).fill(T.WALL);
     const style = DC.styleFor(gameSeed, place, plan), lay = DC.LAYOUTS[style], liquid = theme.liquid === 'lava' ? T.LAVA : T.WATER;
     const { rooms = [], extra = {} } = lay.gen(t, R, { theme, liquid, plan, place });
     connect(t, R);
@@ -204,6 +205,7 @@
     dressRooms(t, R, rooms.filter(r => !keep.has(idx(...centre(r)))), theme, keep);
     lakes(t, R, liquid, R.int(...(lay.lakes || [0, 3])), keep);
     doors(t, R, lay.doors ?? 0.55, keep);
+    lay.seal?.(t, R, extra);
     if (plan?.uniques?.bride === place && !t.includes(T.WATER)) return null; // she needs somewhere to wait
 
     const floors = [];
@@ -217,16 +219,21 @@
     t[up] = T.UP;
     const d = flood(t, up % W, (up / W) | 0);
     let down = -1;
-    if (!throne) {
+    if (!throne && !last) {
       const far = Math.max(...roomy.map(i => d[i]));
       if (!(far >= 25)) return null;
       down = R.pick(roomy.filter(i => i !== up && d[i] >= far * 0.75));
       t[down] = T.DOWN;
-    } else {
+    } else if (throne) {
       const [x, y] = extra.orb;
+      if (plan?.finale === 'deep') { down = idx(x, y); t[down] = T.GATE; }
       if (d[idx(x, y)] < 15 || extra.phyl.some(([a, b]) => d[idx(a, b)] < 5)) return null;
     }
-    if (t.some((v, i) => walkable(v) && d[i] < 0)) return null;
+    // The sealed room is the one place that may be out of reach. Its door must not be.
+    const sealed = i => { const s = extra.door && extra.hall, x = i % W, y = (i / W) | 0; return s && x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h; };
+    if (t.some((v, i) => walkable(v) && d[i] < 0 && !sealed(i))) return null;
+    if (extra.door && !(d[extra.door] >= 12 || DIRS.slice(0, 4).some(([a, b]) => d[extra.door + a + b * W] >= 12))) return null;
+    if (extra.door && t.some((v, i) => sealed(i) && d[i] >= 0)) return null;
     const [branch, n] = DC.splitPlace(place), exits = [{ at: up, dir: 'up', to: n > 1 ? `${branch}:${n - 1}` : null }];
     if (down >= 0) exits.push({ at: down, dir: 'down', to: `${branch}:${n + 1}` });
     return { place, theme: theme.id, style, seed, t, rooms, exits, dist: d, extra, vaults };

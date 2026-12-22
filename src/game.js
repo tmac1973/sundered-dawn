@@ -26,8 +26,9 @@
       for (const k of Object.keys(DC.ITEMS)) if (DC.ITEMS[k].cat === 'scroll')
         this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
 
-      this.plan = { finale: 'floor10', branches: [], needs: 0, uniques: DC.pickUniques(seed) };
-      this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0])); // a game ends under the plan it began with
+      this.plan = { finale: 'deep', branches: [], needs: 0, uniques: DC.pickUniques(seed) };
+      this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0]).concat([11, 12, 13, 14].map(n => [`main:${n}`])));
+      this.quest = { key: false, runes: [], boss: false, orb: false }; // a game ends under the plan it began with
 
       const r = DC.RACES[race], b = DC.BACKGROUNDS[bg];
       const p = (this.p = {
@@ -44,7 +45,7 @@
       p.quick = this.spells()[0] || null;
       p.hp = this.maxHp(); p.mp = this.maxMp();
       this.transient();
-      this.say(`Welcome, ${name} the ${r.name} ${b.name}. The Orb of Sundered Dawn lies ten floors down.`, 'good');
+      this.say(`Welcome, ${name} the ${r.name} ${b.name}. Ten floors down, a dead king guards a gate. The Orb of Sundered Dawn lies behind it.`, 'good');
       this.enter('main:1');
     }
     transient() { this.fx = []; this.floods = {}; this.vis ??= new Uint8Array(W * H); }
@@ -61,6 +62,7 @@
       for (const k of Object.keys(DC.SKILLS)) if (p.skills[k] == null) { p.skills[k] = 0; p.sxp[k] = 0; p.use[k] = 0; }
       if (knew) p.skills.storm = p.skills.arcane >> 1;
       if (!g.spells().includes(p.quick)) p.quick = g.spells()[0] || null;
+      g.quest ??= { key: false, runes: [], boss: false, orb: false };
       g.transient(); g.look();
       return g;
     }
@@ -69,6 +71,9 @@
     get lv() { return this.levels[this.place]; }
     get depth() { return DC.dangerOf(this.plan, this.place); } // how dangerous it is here
     exit(dir) { return this.lv.exits.find(e => e.dir === dir); }
+    get deep() { return this.plan.finale === 'deep'; }
+    orbFree() { return this.deep ? this.quest.boss : !!this.lichDead; }
+    runesLeft() { return Math.max(0, this.plan.needs - this.quest.runes.length); }
     exitHere() { const i = idx(this.p.x, this.p.y); return this.lv.exits.find(e => e.at === i); }
     say(txt, cls = '') { this.log.push({ txt, cls, turn: this.turn }); if (this.log.length > 400) this.log.splice(0, 100); }
     def(m) { return DC.defAt(m.k, m.D, m.ahd); }
@@ -96,7 +101,7 @@
     amulet(k) { return this.p.equip.amulet?.am === k; }
     // How strongly a mutation works: 0 no, 1 yes, 2 from Reshape.
     mut(flag) { const p = this.p; return p.st.reshape && DC.MUTATIONS[p.shape].flag === flag ? 2 : (p.muts || []).some(m => DC.MUTATIONS[m].flag === flag) ? 1 : 0; }
-    sight() { return VIEW + (this.p.god === 'isfara' ? 2 : 0); }
+    sight() { const p = this.p, s = VIEW + (p.god === 'isfara' ? 2 : 0); return p.st.dim ? Math.min(s, p.dimTo || 5) : s; }
     stat(k) { return this.p[k] + this.prop(k); }
     maxHp() { const p = this.p; return Math.round((13 + p.lvl * 5 + p.skills.fighting * (1.5 + p.lvl * 0.1)) * DC.RACES[p.race].hp) + this.prop('hp'); }
     maxMp() { const p = this.p; return Math.max(1, Math.round((p.lvl * 1.1 + p.skills.spellcasting * 1.5 + this.stat('int') / 4) * DC.RACES[p.race].mp) + this.prop('mp')); }
@@ -229,10 +234,12 @@
         const it = o.item, d = DC.ITEMS[it.k];
         if (o.dropped && !forced) { this.say(`You see here ${this.itemName(it)}.`); continue; }
         if (d.cat === 'orb') {
-          if (!this.lichDead) { this.say('The Orb burns your hand. It still answers to the Lich King.', 'warn'); continue; }
+          if (!this.orbFree()) { this.say(this.deep ? 'You cannot come near it while the Eclipse burns.' : 'The Orb burns your hand. It still answers to the Lich King.', 'warn'); continue; }
+          if (this.deep) this.takeOrb(); else {
           this.over = { win: true, cause: 'claimed the Orb of Sundered Dawn' };
-          this.say('Dawn breaks underground. You have won!', 'good');
-        } else if (d.cat === 'gold') { p.gold += it.n; this.say(`You pick up ${it.n} gold.`, 'gold'); }
+          this.say('Dawn breaks underground. You have won!', 'good'); }
+        } else if (d.cat === 'quest') this.takeQuest(it);
+        else if (d.cat === 'gold') { p.gold += it.n; this.say(`You pick up ${it.n} gold.`, 'gold'); }
         else {
           const same = !d.slot && it.k !== 'tome' && p.inv.find(i => i.k === it.k);
           if (same) same.n += it.n;
@@ -242,6 +249,13 @@
         }
         l.items.splice(l.items.indexOf(o), 1);
       }
+    }
+    takeQuest(it) {
+      if (it.k === 'key') { this.quest.key = true; this.say('You take the Jailer\'s Key. Behind the throne, something unlocks.', 'art'); }
+      if (it.k === 'rune' && !this.quest.runes.includes(it.branch)) { this.quest.runes.push(it.branch); this.say(`You take the ${DC.PLACES[it.branch].rune}. ${this.runesLeft() ? `${this.runesLeft()} more will open the last door.` : 'You hold enough to open the last door.'}`, 'art'); }
+    }
+    takeOrb() {
+      this.quest.orb = true; this.say('The Orb is yours. It is warm, and very loud. Every hunter in the Deep turns its head.', 'good'); this.say('RUN. Up, and out through the gate.', 'boss'); this.interrupt = true;
     }
     useUp(it) { if (--it.n <= 0) this.p.inv.splice(this.p.inv.indexOf(it), 1); }
 
@@ -254,10 +268,13 @@
         old.left = this.turn;
       }
       this.place = place; this.telegraphs = [];
+      delete p.st.dim;
       if (!this.levels[place]) {
         this.levels[place] = this.stock(place);
         this.say(`${cap(DC.placeName(place))}: ${DC.themeFor(place).name}.`, 'depth');
         if (DC.isThrone(place)) this.say('A cold voice: "Ten floors to bring me one more servant. How generous."', 'boss');
+        if (place === 'main:11') this.say('The gate closes behind you, but does not lock. Nothing down here was built. It broke this way.', 'boss');
+        if (place === 'main:15') this.say('It is very bright here, and nothing casts the light.', 'boss');
       }
       const { at } = this.lv.exits.find(e => e.to === from) || this.exit('up');
       p.x = at % W; p.y = (at / W) | 0;
@@ -280,12 +297,13 @@
     }
     shove(m) { const c = this.freeNear(m.x, m.y, m); if (c) [m.x, m.y] = c; else this.lv.mons.splice(this.lv.mons.indexOf(m), 1); }
     makeMon(k, x, y, extra = {}) {
-      const d = DC.defAt(k, extra.D);
+      if (DC.MONSTERS[k].rank && extra.D == null && !extra.ahd) extra = { ...extra, D: this.depth };
+      const d = DC.defAt(k, extra.D, extra.ahd);
       const hp = Math.round(d.hp * hpScale(d));
       return { id: this.nextId++, k, x, y, hp, max: hp, state: 'sleep', energy: 0, st: {}, ...extra };
     }
     pickMon(R, place) {
-      const depth = DC.dangerOf(this.plan, place), d = R.chance(0.07) ? Math.min(DC.dangerCap(place), depth + 1) : depth;
+      const depth = DC.dangerOf(this.plan, place), d = R.chance(0.07) ? Math.min(DC.dangerCap(place, this.plan), depth + 1) : depth;
       const keys = Object.keys(DC.MONSTERS).filter(k => { const m = DC.MONSTERS[k]; return m.freq && !m.unique && m.depth[0] <= d && m.depth[1] >= d; });
       return R.weighted(keys, k => DC.MONSTERS[k].freq);
     }
@@ -297,7 +315,7 @@
       g.t.forEach((v, i) => { if ((v === T.FLOOR || v === T.SHALLOW) && g.dist[i] > 1) free.push(i); });
       R.shuffle(free);
       const taken = new Set(g.exits.map(e => e.at));
-      if (g.extra.orb) for (const c of [g.extra.orb, g.extra.boss, ...g.extra.phyl]) taken.add(idx(...c));
+      if (g.extra.orb) for (const c of [g.extra.orb, g.extra.boss, ...(g.extra.phyl || [])]) taken.add(idx(...c));
       const spot = (min = 0) => { const i = free.findIndex(c => g.dist[c] >= min && !taken.has(c)); const c = free.splice(Math.max(0, i), 1)[0]; taken.add(c); return c; };
       const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra); l.mons.push(m); taken.add(c); return m; };
       const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
@@ -318,8 +336,10 @@
         const c = wet > 0 ? wet : spot(14), m = put(k, c, { D: d.rank ? depth : undefined, hidden: !!d.disguise, state: d.lethal && R.chance(0.4) ? 'wander' : 'sleep' }); m.loot = true;
         for (let j = 0; j < DC.MONSTERS[k].escorts; j++) put(DC.MONSTERS[k].escort, near(c));
       }
-      if (g.extra.orb) {
-        l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') });
+      if (g.extra.door) l.hall = { ...g.extra.hall, door: g.extra.door };
+      if (place === 'main:15') { l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') }); put('eclipse', idx(...g.extra.boss)).home = [...g.extra.boss]; }
+      if (throne) {
+        if (!this.deep) l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') });
         put('lich', idx(...g.extra.boss)).home = [...g.extra.boss];
         for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, place), near(idx(...c))); }
       }
@@ -419,7 +439,7 @@
       const fool = mine && this.p.god === 'zimbel';
       if (m.loot) this.dropAt(m.x, m.y, this.randomGear(this.rng, this.depth, d.unique ? 2 : 1));
       else if (!m.small && this.rng.chance(fool ? 0.4 : 0.16)) this.dropAt(m.x, m.y, this.rng.chance(0.25) ? this.randomGear(this.rng, this.depth) : this.rng.chance(0.45) ? this.randomCons(this.rng, this.depth) : this.makeItem('gold', this.rng.int(4, 10) + this.depth * 3));
-      if (mine) {
+      if (mine && !d.noxp) {
         const first = !this.killed[m.k]; this.kills++; this.killed[m.k] = (this.killed[m.k] || 0) + 1;
         this.gainXp((3 + d.hd ** 2 * 1.5) * (d.unique ? 2 : 1) * (m.small ? 0.35 : 1) * (m.stray ? 0.3 : 1));
         const p = this.p;
@@ -568,6 +588,11 @@
       if (!k) return;
       this.say(`${cap(this.mname(m))} knocks you flying!`, 'bad'); this.floods = {}; this.look(); this.interrupt = true;
     }
+    pullPlayer(m, n, say) {
+      const p = this.p; if (this.amulet('the anchor') || p.st.bulwark) return;
+      let k = 0; for (const [x, y] of DC.line(this.lv.t, p.x, p.y, m.x, m.y).slice(0, n)) { if (cheb({ x, y }, m) < 1 || !walkable(this.tile(x, y)) || this.monAt(x, y)) break; p.x = x; p.y = y; k++; }
+      if (k) { this.say(say || `${cap(this.mname(m))} drags you closer!`, 'bad'); this.floods = {}; this.look(); this.interrupt = true; }
+    }
     shoveMon(m, n) {
       const p = this.p, dx = Math.sign(m.x - p.x), dy = Math.sign(m.y - p.y), swim = this.def(m).fly || this.def(m).swim;
       if (this.def(m).inert || this.def(m).boss) return;
@@ -618,6 +643,7 @@
     cast(k, x, y) {
       const s = DC.SPELLS[k], p = this.p, R = this.rng;
       if (!s || !this.spells().includes(k)) return false;
+      if (p.st.mute) { this.say('No sound leaves your mouth. You cannot cast.', 'warn'); return false; }
       if (p.mp < s.mp) { this.say(`You need ${s.mp} mana for ${s.name}.`, 'warn'); return false; }
       if (s.target !== 'self' && (x == null || !this.vis[idx(x, y)] || (x === p.x && y === p.y))) { this.say('You need a target in view.', 'dim'); return false; }
       if (k === 'raise' && !this.raisable().length) { this.say('There are no corpses in view.', 'dim'); return false; }
@@ -848,6 +874,7 @@
       if (p.st.bulwark) { this.say('You are the wall. Walls do not walk.', 'dim'); return false; }
       if (p.st.root) { this.say('You strain, but you are stuck.', 'warn'); this.spend(100); return true; }
       if (t === T.CHEST) return this.openChest(x, y);
+      if (t === T.RUNEDOOR) return this.touchDoor(x, y);
       if (!walkable(t)) {
         if (p.st.conf) { this.say('You stumble.', 'dim'); this.spend(100); return true; }
         if (DC.isDeep(t)) this.say(t === T.LAVA ? 'You would rather not swim in lava.' : 'The water is too deep.', 'dim');
@@ -863,9 +890,15 @@
       this.look(); this.pickup();
       if (this.over) return true;
       if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'make an offering' : 'see what this god offers'}.`, 'god');
+      if (t === T.GATE) this.say(this.quest.key ? 'The gate stands open. Stairs lead down (>).' : 'A black gate, locked. The Lich King keeps the key.', 'dim');
       if (t === T.DOWN) this.say('Stairs lead down (>).', 'dim');
       this.spend((DC.RACES[p.race].moveDelay || 100) * (1 - 0.1 * this.mut('longlegs')) * (t === T.SHALLOW && !this.mut('gills') ? 1.3 : 1));
       return true;
+    }
+    touchDoor(x, y) {
+      const n = this.runesLeft();
+      if (n) { this.say(`The door has no handle, only empty places for runes. It wants ${n} more.`, 'warn'); return false; }
+      this.setTile(x, y, T.OPEN); this.say(this.plan.needs ? 'The runes leave your hand and sink into the door. It opens.' : 'The door knows you, and opens.', 'boss'); this.look(); this.spend(100); return true;
     }
     openChest(x, y) {
       this.setTile(x, y, T.FLOOR);
@@ -880,11 +913,16 @@
     }
     stairs(dir) {
       const e = this.exitHere(); if (e?.dir !== dir) return false;
+      const q = this.quest;
+      if (this.tile(this.p.x, this.p.y) === T.GATE && !q.key) { this.say('The gate is locked. The Lich King keeps the key.', 'warn'); return false; }
+      if (q.orb && dir !== 'up') { this.say('Not down. Never down again. Run!', 'warn'); return false; }
+      if (q.orb && this.place === 'main:11') { this.over = { win: true, cause: 'brought the Orb of Sundered Dawn back into the light' }; this.say('You throw the gate shut behind you. In your hands, for the first time in an age, it is morning. You have won!', 'good'); return true; }
       if (!e.to) { this.say('The way out is sealed. Only the Orb will open it.', 'warn'); return false; }
       this.enter(e.to); this.spend(100); return true; // costs a turn, so nobody can dance on the stairs for free
     }
     wait() { this.spend(100); return true; }
     rest(max = 250) {
+      if (this.quest.orb) { this.say('There is no rest now. Run!', 'warn'); return false; }
       if (this.threats().length) { this.say('You cannot rest with enemies in view.', 'warn'); return false; }
       const p = this.p; this.interrupt = false;
       const full = () => p.hp >= this.maxHp() && p.mp >= this.maxMp() && !p.st.pois && !p.st.drain && !p.st.conf;
@@ -905,14 +943,14 @@
         const c = q[h];
         if (c !== start && goals(c)) { let n = c; while (from[n] !== start) n = from[n]; return [(n % W) - p.x, ((n / W) | 0) - p.y]; }
         if (c !== start && (l.t[c] === T.CHEST || bad.has(c))) continue;
-        for (const [dx, dy] of DIRS) { const n = c + dx + dy * W; if (from[n] < 0 && l.seen[n] && (walkable(l.t[n]) || l.t[n] === T.CHEST)) { if (bad.has(n) && !goals(n)) continue; from[n] = c; q.push(n); } }
+        for (const [dx, dy] of DIRS) { const n = c + dx + dy * W; if (from[n] < 0 && l.seen[n] && (walkable(l.t[n]) || l.t[n] === T.CHEST || (l.t[n] === T.RUNEDOOR && goals(n)))) { if (bad.has(n) && !goals(n)) continue; from[n] = c; q.push(n); } }
       }
       return null;
     }
     // Returns 'moved', 'blocked' (enemies in view) or 'done' (nothing left to find).
     explore() {
       if (this.threats().length) { this.say('Not with enemies in view. (Tab attacks.)', 'warn'); return 'blocked'; }
-      const l = this.lv, want = new Set(l.items.filter(o => !o.dropped && (o.item.k !== 'orb' || this.lichDead)).map(o => idx(o.x, o.y)));
+      const l = this.lv, want = new Set(l.items.filter(o => !o.dropped && (o.item.k !== 'orb' || this.orbFree())).map(o => idx(o.x, o.y)));
       for (const m of l.mons) if (m.hidden) want.add(idx(m.x, m.y));
       const edge = n => c => (l.seen[c] === 2 && walkable(l.t[c])) || (l.seen[c] && (want.has(c) || l.t[c] === T.CHEST || (walkable(l.t[c]) && DIRS.slice(0, n).some(([dx, dy]) => !l.seen[c + dx + dy * W]))));
       const s = this.route(edge(4)) || this.route(edge(8));
@@ -974,7 +1012,7 @@
       p.mpAcc += 0.05 + mm * 0.009;
       if (p.regenAcc >= 1) { const n = p.regenAcc | 0; p.regenAcc -= n; p.hp = Math.min(mh, p.hp + n); if (p.hp > mh * 0.5) this.warned = false; }
       if (p.mpAcc >= 1) { const n = p.mpAcc | 0; p.mpAcc -= n; p.mp = Math.min(mm, p.mp + n); }
-      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', redhour: 'The red hour ends.', daybreak: 'The light around you fades.', vanish: 'You can be seen again.', marked: 'The marked hour ends.', bulwark: 'You can move again.', thorns: 'The earth is only earth again.', perfect: 'The perfect hour ends.', reshape: 'Your body forgets its other shape.', lichdom: 'Your heart starts again.', static: 'The static fades.', tempest: 'The tempest blows out.', drain: 'Warmth returns to you.' };
+      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', redhour: 'The red hour ends.', daybreak: 'The light around you fades.', vanish: 'You can be seen again.', marked: 'The marked hour ends.', bulwark: 'You can move again.', thorns: 'The earth is only earth again.', perfect: 'The perfect hour ends.', reshape: 'Your body forgets its other shape.', lichdom: 'Your heart starts again.', static: 'The static fades.', tempest: 'The tempest blows out.', drain: 'Warmth returns to you.', mute: 'You can speak again.' };
       for (const k of Object.keys(p.st)) if (--p.st[k] <= 0) { delete p.st[k]; if (k === 'reshape') this.fitVitals(); if (names[k]) this.say(names[k], 'dim'); }
 
       for (const c of l.clouds.slice()) {
@@ -1002,7 +1040,7 @@
           continue;
         }
         for (const [a, b] of g.cells) {
-          if (p.x === a && p.y === b) { this.say(g.hit || 'The grave-circle erupts beneath you!', 'bad'); this.hurt(p, g.share ? this.maxHp() * g.share : R.int(...(g.dmg || [20, 38])), g.el || 'necro', null, g.cause || 'buried in a grave-circle'); }
+          if (p.x === a && p.y === b) { this.say(g.hit || 'The grave-circle erupts beneath you!', 'bad'); this.hurt(p, g.share ? this.maxHp() * g.share * (g.soft ? 60 / (60 + this.ac()) : 1) : R.int(...(g.dmg || [20, 38])), g.el || 'necro', null, g.cause || 'buried in a grave-circle'); }
           const m = this.monAt(a, b); if (m?.ally) this.hurt(m, 30, 'phys', null);
           if (g.cloud && walkable(this.tile(a, b))) this.cloud(a, b, g.cloud, R.int(3, 5), 4, false);
         }
@@ -1013,6 +1051,7 @@
         [a.m.x, a.m.y] = c; a.m.met = false; this.wake(a.m); l.mons.push(a.m); this.say(`Slow footsteps on the stairs. ${this.def(a.m).name} has followed you!`, 'bad'); this.interrupt = true;
       }
       if (p.god === 'quillith' && this.turn - (p.novel ||= this.turn) >= 500) { p.novel = this.turn; this.piety(-1); }
+      if (this.quest.orb && !this.over) DC.escapeTick(this);
       l.corpses = l.corpses.filter(c => this.turn - c.turn < 200);
       // Wanderers keep long rests from being free.
       l.age = (l.age || 0) + 1;
@@ -1138,7 +1177,7 @@
       for (let i = 0; i < n; i++) { const c = this.freeNear(m.x, m.y); if (c) this.lv.mons.push(this.makeMon(k, ...c, { state: 'hunt', summoned: true, met: true, ttl })); }
       this.say(txt || `${cap(this.mname(m))} calls the dead to its side!`, 'warn'); return true;
     }
-    score() { return Math.round(this.p.gold + this.p.xp + this.depth * 250 + (this.over?.win ? 10000 + Math.max(0, 15000 - this.turn) / 5 : 0)); }
+    score() { return Math.round(this.p.gold + this.p.xp + Math.max(...Object.keys(this.levels).map(k => DC.dangerOf(this.plan, k))) * 250 + this.quest.runes.length * 1500 + (this.over?.win ? 10000 + Math.max(0, (this.deep ? 30000 : 15000) - this.turn) / 5 : 0)); }
   }
   Object.assign(DC, { Game, OldSave, xpFor, cheb, cap, EL_COLOR, VIEW, BAG });
 })();

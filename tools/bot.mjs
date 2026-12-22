@@ -1,10 +1,11 @@
 // A competent but unimaginative player, for balance runs and for shaking out crashes.
-// Usage: node tools/bot.mjs [games per combo] [--check] [--new, for the two newest backgrounds]
+// Usage: node tools/bot.mjs [games per combo] [--check] [--new, for the two newest backgrounds] [--deep, for floors 11 and below]
 import './load.mjs';
+import './fixture.mjs';
 const DC = globalThis.DC, { cheb, idx } = DC;
 if (process.env.TUNE) DC.TUNE = JSON.parse(process.env.TUNE); // e.g. TUNE='{"hp":0.06}'
 
-const value = (g, it) => {
+export const value = (g, it) => {
   const d = DC.ITEMS[it.k], p = g.p, props = Object.values(it.props || {}).reduce((a, b) => a + Math.min(4, Math.abs(b)), 0);
   if (d.slot === 'weapon') {
     const s = p.skills[d.skill], caster = p.skills.spellcasting >= 3;
@@ -17,7 +18,25 @@ const value = (g, it) => {
   return d.ac + it.plus + props - (d.enc || 0) * (heavy ? 2.5 : 0.4);
 };
 
+DC.botValue = value;
 const memory = new WeakMap();
+// The first step to the nearest tile that nothing is about to strike.
+function safeStep(g) {
+  const p = g.p, W = DC.W, hot = new Set(g.telegraphs.flatMap(t => t.mine ? [] : t.cells.map(([a, b]) => idx(a, b)))), s = idx(p.x, p.y), from = new Map([[s, -1]]), q = [s];
+  for (const c of q) {
+    if (!hot.has(c)) { let a = c; if (a === s) return null; while (from.get(a) !== s) a = from.get(a); return [a % W - p.x, ((a / W) | 0) - p.y]; }
+    if (q.length < 150) for (const [dx, dy] of DC.DIRS) { const n = c + dx + dy * W, x = n % W, y = (n / W) | 0; if (!from.has(n) && DC.walkable(g.lv.t[n]) && !g.monAt(x, y)) { from.set(n, c); q.push(n); } }
+  }
+  return null;
+}
+// Runs for the gate with the Orb. Fights only what stands in the way.
+function flee(g) {
+  const p = g.p, up = g.exit('up'); if (idx(p.x, p.y) === up.at) return g.stairs('up');
+  const hp = p.hp / g.maxHp(), inv = k => p.inv.find(i => i.k === k); if (hp < 0.4 && inv('p_heal')) return g.use(inv('p_heal')); if (hp < 0.4 && p.god && p.piety >= 25 && (g.invoke(p.piety >= 70) || g.invoke())) return;
+  if (!p.st.haste && inv('p_haste')) return g.use(inv('p_haste'));
+  const s = g.route(c => c === up.at); if (s && g.move(...s)) return;
+  if (g.nearest() && g.autofight()) return; g.wait();
+}
 // Handles a named monster that is far too strong. It walks around the monster to the stairs or to unknown
 // ground, and backs away if the monster is close. Returns true if it used the turn.
 function avoidHorror(g) {
@@ -54,10 +73,13 @@ export function botTurn(g) {
   const p = g.p, hp = p.hp / g.maxHp(), foes = g.threats(), awake = foes.filter(m => m.state !== 'sleep'), inv = k => p.inv.find(i => i.k === k);
   while (p.statPts) g.raiseStat(p.skills.spellcasting >= 3 ? 'int' : ['short', 'bows', 'throwing'].includes(g.weapon().skill) ? 'dex' : 'str');
   const doom = g.telegraphs.find(t => t.cells.some(([a, b]) => a === p.x && b === p.y));
-  if (doom) {
+  if (doom && !p.st.bulwark && !p.st.root) {
+    // Floors 1 to 10 keep the simpler dodge below: their goals were set with it, and it is the yardstick for every later change.
+    const s = g.depth > 10 && safeStep(g); if (s && g.move(...s)) return;
     const o = DC.DIRS.map(([a, b]) => [a, b, cheb({ x: p.x + a, y: p.y + b }, doom)]).filter(([a, b]) => DC.walkable(g.tile(p.x + a, p.y + b)) && !g.monAt(p.x + a, p.y + b)).sort((a, b) => b[2] - a[2])[0];
     if (o && g.move(o[0], o[1])) return;
   }
+  if (g.quest.orb) return flee(g);
   if (avoidHorror(g)) return;
   if (awake.length) {
     if (hp < 0.4) {
@@ -108,7 +130,9 @@ export function botTurn(g) {
   if (r === 'moved') return;
   if (r === 'done') {
     const l = g.lv;
-    const down = g.exit('down')?.at; if (down != null) { if (idx(p.x, p.y) === down) return g.stairs('down'); if (g.travel(down % DC.W, (down / DC.W) | 0)) return; }
+    const gate = g.exit('down')?.at, down = l.t[gate] === DC.T.GATE && !g.quest.key ? null : gate; if (down == null && gate != null) { const x = gate % DC.W, y = ((gate / DC.W) | 0) + 2; if (cheb(p, { x, y }) > 1 && g.travel(x, y)) return; }
+    if (down != null) { if (idx(p.x, p.y) === down) return g.stairs('down'); if (g.travel(down % DC.W, (down / DC.W) | 0)) return; }
+    if (g.place === 'main:15' && !g.quest.boss && !g.runesLeft() && l.t[l.hall.door] === DC.T.RUNEDOOR) { if (hp < 0.95 || p.mp < g.maxMp() * 0.9) { const t = g.turn; g.rest(); if (g.turn > t) return; } const s = g.route(c => c === l.hall.door); if (s && g.move(...s)) return; }
     const orb = l.items.find(o => o.item.k === 'orb');
     if (orb && Math.max(Math.abs(p.x - orb.x), Math.abs(p.y - orb.y)) > 2 && g.travel(orb.x, orb.y + 2)) return;
     const inert = l.mons.find(m => g.def(m).inert); // last floor: break phylacteries
@@ -117,10 +141,11 @@ export function botTurn(g) {
   g.wait();
 }
 
-export function play(opts, maxSteps = 14000) {
-  const g = new DC.Game(opts);
+// until: the place where the run counts as finished, for runs that measure only the upper floors.
+export function play({ until, fixture, ...opts }, maxSteps = 14000) {
+  const g = fixture ? DC.fixture(opts) : new DC.Game(opts);
   let n = 0;
-  while (!g.over && n++ < maxSteps) { botTurn(g); g.fx.length = 0; }
+  while (!g.over && g.place !== until && n++ < maxSteps) { botTurn(g); g.fx.length = 0; }
   return g;
 }
 
@@ -131,12 +156,12 @@ const CORE_RACE = ['human', 'dwarf', 'elf', 'minotaur', 'mycon', 'ratkin', 'reve
 
 export function coreJobs(n = 3, list = CORE_BG) {
   const jobs = []; let tot = 0;
-  for (const race of CORE_RACE) for (const bg of list) for (let s = 0; s < n; s++) jobs.push({ race, bg, seed: 1000 + s * 77 + tot++ });
+  for (const race of CORE_RACE) for (const bg of list) for (let s = 0; s < n; s++) jobs.push({ race, bg, seed: 1000 + s * 77 + tot++, until: 'main:11' });
   return jobs;
 }
 function runJob(job) {
   const g = play(job);
-  return { ...job, stuck: !g.over, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead, styles: Object.values(g.levels).map(l => l.style), style: g.lv.style };
+  return { ...job, stuck: !g.over && g.place !== job.until, orb: g.quest.orb, runes: g.quest.runes.length, boss: g.quest.boss, god: g.p.god, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead, main: Math.max(...Object.keys(g.levels).filter(p => p.startsWith('main:')).map(p => +p.slice(5))), styles: Object.values(g.levels).map(l => l.style), style: g.lv.style };
 }
 // Plays jobs on several cores. Results come back in job order, so runs are repeatable.
 export async function playAll(jobs) {
@@ -149,8 +174,15 @@ export async function playAll(jobs) {
   })));
   return out;
 }
+// Strong characters that start on floor 11, to measure the Deep on its own.
+const DEEP_GOAL = [5, 20];
+export function deepJobs(n = 20) {
+  const jobs = [], bgs = [...CORE_BG, ...NEW_BG], gods = Object.keys(DC.GODS); let i = 0;
+  for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }
+  return jobs;
+}
 export function report(rs) {
-  const count = (key, list = rs) => Object.entries(list.reduce((o, r) => ((o[r[key]] = (o[r[key]] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]), dead = rs.filter(r => !r.win && !r.stuck);
+  const count = (key, list = rs) => Object.entries(list.reduce((o, r) => ((o[r[key]] = (o[r[key]] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]), dead = rs.filter(r => r.cause && !r.win);
   console.log({ games: rs.length, wins: rs.filter(r => r.win).length, stuck: rs.filter(r => r.stuck).length, avgTurns: Math.round(rs.reduce((a, r) => a + r.turn, 0) / rs.length) });
   for (const r of rs.filter(r => r.stuck)) console.log('STUCK', r.race, r.bg, r.seed, r.place, 'turn', r.turn);
   console.log('deaths by place:', count('place', dead).map(([k, n]) => `${k} ${n}`).join(', '));
@@ -163,6 +195,13 @@ export function report(rs) {
 const { isMainThread, parentPort, workerData } = await import('node:worker_threads');
 if (!isMainThread && workerData === 'bot') parentPort.on('message', ([i, job]) => { try { parentPort.postMessage([i, runJob(job)]); } catch (e) { e.message += ` in ${JSON.stringify(job)}`; throw e; } });
 else if (process.argv[1]?.endsWith('bot.mjs')) {
+  if (process.argv.includes('--deep')) {
+    const rs = await playAll(deepJobs(+process.argv.slice(2).find(a => /^\d+$/.test(a)) || 20)); report(rs);
+    const won = (100 * rs.filter(r => r.win).length) / rs.length, orb = (100 * rs.filter(r => r.orb).length) / rs.length;
+    console.log(`Deep: reached`, [12, 13, 14, 15].map(n => `${n}: ${((100 * rs.filter(r => r.main >= n).length) / rs.length).toFixed(0)}%`).join('  '), ` took the Orb: ${orb.toFixed(1)}%  escaped: ${won.toFixed(1)}% (goal ${DEEP_GOAL.join('-')})`);
+    if (process.argv.includes('--check') && (won < DEEP_GOAL[0] || won > DEEP_GOAL[1] || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
+    process.exit();
+  }
   const check = process.argv.includes('--check'), n = +process.argv.slice(2).find(a => /^\d+$/.test(a)) || 3;
   const fresh = process.argv.includes('--new'), rs = await playAll(coreJobs(n, fresh ? NEW_BG : CORE_BG)); report(rs);
   const pct = f => (100 * rs.filter(f).length) / rs.length, deep = pct(r => r.deepest >= 10), lich = pct(r => r.lich);
