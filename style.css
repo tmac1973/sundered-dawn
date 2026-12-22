@@ -66,3 +66,4 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
 }
 
 #place.flee { color: #ff7a5c; font-weight: bold; animation: flee 0.8s infinite alternate; } @keyframes flee { to { color: #ffd24a; } }
+.places .it { display: flex; gap: 8px; align-items: baseline; width: 100%; } .places .it small { margin-left: auto; text-align: right; }

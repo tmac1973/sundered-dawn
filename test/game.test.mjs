@@ -103,6 +103,9 @@ test('resistance halves, immunity stops, weakness adds', () => {
   assert.equal(dmg('skeleton', 'cold'), 10); assert.equal(dmg('salamander', 'fire'), 0); assert.equal(dmg('salamander', 'cold'), 30);
 });
 
+test('auto-attack walks round a corner that blocks the shot', () => {
+  const g = arena({ bg: 'ranger' }), m = add(g, 'ogre', 34, 20); m.state = 'sleep'; g.lv.t[idx(32, 20)] = T.PILLAR; g.floods = {}; g.look(); g.vis[idx(34, 20)] = 1; const y = g.p.y, x = g.p.x; g.autofight(); assert.ok(g.p.x !== x || g.p.y !== y);
+});
 test('an old game still ends on floor 10', () => {
   const g = arena(); g.plan.finale = 'floor10'; g.levels['main:10'] = g.lv; g.place = 'main:10';
   const lich = add(g, 'lich', 33, 20); add(g, 'phylactery', 40, 25);

@@ -29,13 +29,13 @@
     return (h ^ (h >>> 13)) >>> 0;
   };
 
-  const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, SHALLOW: 5, LAVA: 6, DOWN: 7, UP: 8, ALTAR: 9, CHEST: 10, PILLAR: 11, GATE: 12, RUNEDOOR: 13, SEALED: 14, BRANCH: 15, ICE: 16 };
+  const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, SHALLOW: 5, LAVA: 6, DOWN: 7, UP: 8, ALTAR: 9, CHEST: 10, PILLAR: 11, GATE: 12, RUNEDOOR: 13, SEALED: 14, BRANCH: 15, ICE: 16, ICEWALL: 17 };
   const W = 60, H = 40;
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
   const isDeep = t => t === T.WATER || t === T.LAVA;
-  const solid = new Set([T.WALL, T.PILLAR, T.CHEST, T.RUNEDOOR, T.SEALED]);
+  const solid = new Set([T.WALL, T.PILLAR, T.CHEST, T.RUNEDOOR, T.SEALED, T.ICEWALL]);
   const walkable = (t, fly) => !solid.has(t) && (fly || !isDeep(t));
-  const opaque = t => t === T.WALL || t === T.DOOR || t === T.PILLAR || t === T.RUNEDOOR || t === T.SEALED;
+  const opaque = t => t === T.WALL || t === T.DOOR || t === T.PILLAR || t === T.RUNEDOOR || t === T.SEALED || t === T.ICEWALL;
   const idx = (x, y) => y * W + x;
   const inside = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
 
@@ -186,7 +186,8 @@
   function placeVaults(t, R, place, plan, liquid) {
     const [branch] = DC.splitPlace(place), danger = DC.dangerOf(plan, place), theme = DC.themeFor(place).id, out = [];
     for (let n = R.int(1, 2); n--;) {
-      const pool = DC.VAULTS.filter(v => (v.places.includes(theme) || v.places.includes(branch)) && v.danger[0] <= danger && v.danger[1] >= danger && !out.some(o => o.id === v.id));
+      const own = branch !== 'main' && !out.length; // a branch floor always tries one of its own vaults first
+      const pool = DC.VAULTS.filter(v => (own ? v.places.includes(branch) : v.places.includes(theme) || v.places.includes(branch)) && v.danger[0] <= danger && v.danger[1] >= danger && !out.some(o => o.id === v.id));
       if (!pool.length) break;
       const v = R.weighted(pool, v => v.weight ?? 10);
       for (let k = 0; k < 40; k++) { const s = stamp(t, R, v, liquid); if (s) { if (s.cells.some(c => out.some(o => o.cells.includes(c)))) return null; out.push(s); break; } }
@@ -234,7 +235,13 @@
     if (t.some((v, i) => walkable(v) && d[i] < 0 && !sealed(i))) return null;
     if (extra.door && !(d[extra.door] >= 12 || DIRS.slice(0, 4).some(([a, b]) => d[extra.door + a + b * W] >= 12))) return null;
     if (extra.door && t.some((v, i) => sealed(i) && d[i] >= 0)) return null;
-    const [branch, n] = DC.splitPlace(place), exits = [{ at: up, dir: 'up', to: n > 1 ? `${branch}:${n - 1}` : null }];
+    const [branch, n] = DC.splitPlace(place), P = DC.PLACES[branch], way = DC.branchAt(plan, place);
+    const exits = [{ at: up, dir: 'up', to: n > 1 ? `${branch}:${n - 1}` : branch === 'main' ? null : `main:${plan?.branches?.find(b => b.id === branch)?.from ?? 11}` }];
+    if (way) {
+      const e = flood(t, down % W, (down / W) | 0), spots = roomy.filter(i => t[i] === T.FLOOR && d[i] >= 10 && e[i] >= 10); if (!spots.length) return null;
+      const at = R.pick(spots); t[at] = T.BRANCH; exits.push({ at, dir: 'branch', to: `${way.id}:1` });
+    }
+    if (P.finish && !P.finish(t, R, { up, down, keep, extra, n })) return null;
     if (down >= 0) exits.push({ at: down, dir: 'down', to: `${branch}:${n + 1}` });
     return { place, theme: theme.id, style, seed, t, rooms, exits, dist: d, extra, vaults };
   }

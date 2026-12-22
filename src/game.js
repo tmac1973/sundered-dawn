@@ -26,8 +26,8 @@
       for (const k of Object.keys(DC.ITEMS)) if (DC.ITEMS[k].cat === 'scroll')
         this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
 
-      this.plan = { finale: 'deep', branches: [], needs: 0, uniques: DC.pickUniques(seed) };
-      this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0]).concat([11, 12, 13, 14].map(n => [`main:${n}`])));
+      this.plan = { finale: 'deep', ...DC.pickBranches(seed), uniques: DC.pickUniques(seed) };
+      this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0]).concat([11, 12, 13, 14].map(n => [`main:${n}`]), this.plan.branches.flatMap(b => [1, 2].map(n => [`${b.id}:${n}`]))));
       this.quest = { key: false, runes: [], boss: false, orb: false }; // a game ends under the plan it began with
 
       const r = DC.RACES[race], b = DC.BACKGROUNDS[bg];
@@ -98,6 +98,8 @@
       if (p.st?.reshape) v += 2 * (DC.MUTATIONS[p.shape].good?.[k] || 0);
       return v;
     }
+    // Wearing one of the fixed artifacts.
+    worn(k) { return Object.values(this.p.equip).some(it => it?.fix === k); }
     amulet(k) { return this.p.equip.amulet?.am === k; }
     // How strongly a mutation works: 0 no, 1 yes, 2 from Reshape.
     mut(flag) { const p = this.p; return p.st.reshape && DC.MUTATIONS[p.shape].flag === flag ? 2 : (p.muts || []).some(m => DC.MUTATIONS[m].flag === flag) ? 1 : 0; }
@@ -156,6 +158,7 @@
 
     // ---- items ----
     makeItem(k, n = 1) { const d = DC.ITEMS[k], it = { k, id: this.nextId++ }; if (d.slot) it.plus = 0; else it.n = n; return it; }
+    makeArt(key) { const a = DC.ARTIFACTS[key], it = this.makeItem(a.k); return Object.assign(it, { fix: key, art: a.art, plus: a.plus, props: { ...a.props }, brand: a.brand, hue: a.hue }); }
     // `R` is the level's own rng while it is being stocked, so a seed always holds the same treasure.
     randomGear(R, depth, quality = 0) {
       const keys = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].slot && DC.ITEMS[k].tier <= depth + 1 + quality && (DC.ITEMS[k].min || 0) <= depth);
@@ -193,6 +196,8 @@
       const d = DC.ITEMS[it.k];
       if (it.k === 'gold') return `${n} gold`;
       if (it.k === 'orb') return d.name;
+      if (d.cat === 'quest') return it.branch ? `the ${DC.PLACES[it.branch].rune}` : d.name;
+      if (it.fix) return `${it.plus ? `+${it.plus} ` : ''}${it.art}`;
       if (it.k === 'tome') return `Tome of ${DC.SKILLS[it.school]}`;
       if (d.cat === 'potion' || d.cat === 'scroll') {
         const what = this.known[it.k] ? `${d.cat}${n > 1 ? 's' : ''} of ${d.name}`
@@ -207,6 +212,7 @@
     itemInfo(it) {
       const d = DC.ITEMS[it.k], out = [];
       if (d.cat === 'potion' || d.cat === 'scroll') return [this.known[it.k] ? d.desc : 'You do not know what this does yet.'];
+      if (it.fix) out.push(`${cap(d.name)}. ${DC.ARTIFACTS[it.fix].desc}`);
       if (d.desc) out.push(d.desc);
       if (it.am) out.push(DC.AMULETS[it.am].desc);
       if (d.slot === 'weapon') {
@@ -221,9 +227,10 @@
     }
     // Drops land where the player can walk to them.
     dropAt(x, y, item) {
-      if (!walkable(this.tile(x, y)) || this.tile(x, y) === T.LAVA) {
+      const bad = t => !walkable(t) || t === T.LAVA || t === T.ICE; // nobody can stop on ice to pick things up
+      if (bad(this.tile(x, y))) {
         const d = this.flood(this.p.x, this.p.y); let best = null;
-        d.forEach((v, i) => { if (v >= 0 && walkable(this.lv.t[i])) { const r = cheb({ x, y }, { x: i % W, y: (i / W) | 0 }); if (!best || r < best.r) best = { r, i }; } });
+        d.forEach((v, i) => { if (v >= 0 && !bad(this.lv.t[i])) { const r = cheb({ x, y }, { x: i % W, y: (i / W) | 0 }); if (!best || r < best.r) best = { r, i }; } });
         if (best) { x = best.i % W; y = (best.i / W) | 0; }
       }
       this.lv.items.push({ x, y, item });
@@ -271,7 +278,10 @@
       delete p.st.dim;
       if (!this.levels[place]) {
         this.levels[place] = this.stock(place);
-        this.say(`${cap(DC.placeName(place))}: ${DC.themeFor(place).name}.`, 'depth');
+        const [b, n] = DC.splitPlace(place), P = DC.PLACES[b], way = DC.branchAt(this.plan, place);
+        this.say(b === 'main' ? `${cap(DC.placeName(place))}: ${DC.themeFor(place).name}.` : `${DC.placeTitle(place)}.`, 'depth');
+        if (way) this.say(DC.PLACES[way.id].smell, 'depth');
+        if (b !== 'main' && n === 1) this.say(P.intro, 'depth'); if (b !== 'main' && n === P.floors) this.say(P.omen, 'boss');
         if (DC.isThrone(place)) this.say('A cold voice: "Ten floors to bring me one more servant. How generous."', 'boss');
         if (place === 'main:11') this.say('The gate closes behind you, but does not lock. Nothing down here was built. It broke this way.', 'boss');
         if (place === 'main:15') this.say('It is very bright here, and nothing casts the light.', 'boss');
@@ -303,6 +313,9 @@
       return { id: this.nextId++, k, x, y, hp, max: hp, state: 'sleep', energy: 0, st: {}, ...extra };
     }
     pickMon(R, place) {
+      const b = DC.splitPlace(place)[0];
+      // Three in four of the wild monsters in a branch belong to it. The rest come from the Deep.
+      if (b !== 'main') { const own = Object.keys(DC.MONSTERS).filter(k => DC.MONSTERS[k].branch === b && DC.MONSTERS[k].freq); if (R.chance(0.75)) return R.weighted(own, k => DC.MONSTERS[k].freq); }
       const depth = DC.dangerOf(this.plan, place), d = R.chance(0.07) ? Math.min(DC.dangerCap(place, this.plan), depth + 1) : depth;
       const keys = Object.keys(DC.MONSTERS).filter(k => { const m = DC.MONSTERS[k]; return m.freq && !m.unique && m.depth[0] <= d && m.depth[1] >= d; });
       return R.weighted(keys, k => DC.MONSTERS[k].freq);
@@ -320,14 +333,17 @@
       const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra); l.mons.push(m); taken.add(c); return m; };
       const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
 
-      const count = throne ? 9 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
+      const [branch, floor] = DC.splitPlace(place), P = DC.PLACES[branch], runes = branch !== 'main' && floor === P.floors, roomy = c => DIRS.every(([a, b]) => [T.FLOOR, T.SHALLOW].includes(g.t[c + a + b * W]));
+      const count = throne ? 9 : runes ? 11 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
       // Vault slots are filled from the floor's normal share of monsters and loot, so vaults add no danger or riches.
       const slots = k => g.vaults.flatMap(v => v.slots[k]), guards = slots('M').filter(c => g.dist[c] >= 8), shelves = slots('$');
       for (const v of g.vaults) for (const c of v.cells) taken.add(c);
       for (let n = 0; n < count;) {
         if (guards.length) { put(this.pickMon(R, place), guards.pop(), { state: R.chance(0.65) ? 'sleep' : 'wander' }); n++; continue; }
-        const k = this.pickMon(R, place), c = spot(10), state = R.chance(0.65) ? 'sleep' : 'wander';
-        put(k, c, { state }); n++;
+        const k = this.pickMon(R, place); let c;
+        if (DC.MONSTERS[k].inert) { const i = free.findIndex(c => g.dist[c] >= 10 && !taken.has(c) && roomy(c)); if (i < 0) continue; c = free.splice(i, 1)[0]; } else c = spot(10);
+        const state = R.chance(0.65) ? 'sleep' : 'wander';
+        put(k, c, { state: DC.MONSTERS[k].traits?.sleeper ? 'sleep' : state }); n++;
         for (let j = 1; j < R.int(1, DC.MONSTERS[k].group || 1); j++, n++) put(k, near(c), { state });
       }
       const named = this.plan.uniques ? Object.entries(this.plan.uniques) : Object.entries(this.uniques || {}).map(([k, d]) => [k, `main:${d}`]);
@@ -338,12 +354,17 @@
       }
       if (g.extra.door) l.hall = { ...g.extra.hall, door: g.extra.door };
       if (place === 'main:15') { l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') }); put('eclipse', idx(...g.extra.boss)).home = [...g.extra.boss]; }
+      if (runes) { l.items.push({ x: g.extra.rune[0], y: g.extra.rune[1], item: { ...this.makeItem('rune'), branch } }); put(P.guard, idx(...g.extra.boss)).home = [...g.extra.boss]; for (const [k, c] of g.extra.put || []) put(k, walkable(g.t[idx(...c)]) && !taken.has(idx(...c)) ? idx(...c) : near(idx(...c))); }
+      P.stock?.(this, l, g, { R, put, taken, free, spot });
       if (throne) {
         if (!this.deep) l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') });
         put('lich', idx(...g.extra.boss)).home = [...g.extra.boss];
         for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, place), near(idx(...c))); }
       }
       const drop = item => { const c = shelves.pop() ?? spot(); l.items.push({ x: c % W, y: (c / W) | 0, item }); };
+      // The second artifact of a branch lies in one of its vaults on floor 1 or 2, or else in a chest on floor 2.
+      const prize = branch !== 'main' && !runes && this.plan.arts?.[branch]?.vault, trove = prize && !this.quest.arts?.includes(prize) && g.vaults.find(v => v.slots.$.length && DC.VAULTS.find(o => o.id === v.id).places.includes(branch));
+      if (trove) { const c = trove.slots.$[0]; shelves.splice(shelves.indexOf(c), 1); l.items.push({ x: c % W, y: (c / W) | 0, item: this.makeArt(prize) }); (this.quest.arts ??= []).push(prize); }
       drop(this.makeItem('p_heal'));
       for (let i = R.int(4, 6); i--;) drop(this.randomCons(R, depth));
       for (let i = R.int(2, 3); i--;) drop(this.randomGear(R, depth));
@@ -355,6 +376,7 @@
         const c = open(); if (c < 0) break;
         if (depth >= 3 && R.chance(0.22)) put('mimic', c, { hidden: true, loot: true }); else { g.t[c] = T.CHEST; taken.add(c); }
       }
+      if (prize && floor === 2 && !this.quest.arts?.includes(prize)) { let c = open(); if (c < 0) c = free.find(c => !taken.has(c)); g.t[c] = T.CHEST; taken.add(c); l.prize = { [c]: prize }; (this.quest.arts ??= []).push(prize); }
       const shrine = slots('A')[0], alt = this.plan.altars, godHere = () => alt?.at[place] || (alt ? alt.order[(alt.next + hashSeed(place) % alt.order.length) % alt.order.length] : R.pick(Object.keys(DC.GODS)));
       if (shrine != null) { g.t[shrine] = T.ALTAR; l.altars[shrine] = godHere(); }
       else if (alt ? alt.at[place] : depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = godHere(); } }
@@ -518,7 +540,8 @@
       if (!ranged && !d.inert && this.amulet('the leech')) this.heal(total * 0.06);
       if (w.brand === 'vampiric' && !d.undead && !d.inert && R.chance(0.6)) this.heal(1 + total * 0.18);
       if (m.hp > 0) {
-        if (w.brand === 'venom') this.poison(m, 3);
+        if (w.brand === 'venom') this.poison(m, w.it?.fix === 'stinger' ? 7 : 3);
+        if (w.it?.fix === 'hoarfang') this.afflict(m, 'slow', 3);
         if (w.brand === 'freezing' && R.chance(0.2)) this.afflict(m, 'slow', 3);
         if (w.skill === 'maces' && !ranged && !d.boss && R.chance(0.12 + p.skills.maces * 0.01)) { this.afflict(m, 'stun', 2); this.say(`${cap(this.mname(m))} is stunned!`, 'good'); }
       }
@@ -868,7 +891,7 @@
     move(dx, dy) {
       const p = this.p, R = this.rng;
       if (p.st.conf && R.chance(0.4)) [dx, dy] = R.pick(DIRS);
-      const x = p.x + dx, y = p.y + dy, t = this.tile(x, y), m = this.monAt(x, y);
+      let x = p.x + dx, y = p.y + dy, t = this.tile(x, y); const m = this.monAt(x, y);
       if (m?.sunk) { m.sunk = false; m.met = false; this.look(); }
       if (m && !m.ally) { if (m.hidden) { this.reveal(m); this.spend(100); return true; } this.melee(m); return true; }
       if (p.st.bulwark) { this.say('You are the wall. Walls do not walk.', 'dim'); return false; }
@@ -883,6 +906,7 @@
       if (t === T.DOOR) this.setTile(x, y, T.OPEN);
       if (m) { m.x = p.x; m.y = p.y; }
       this.fx.push({ type: 'step', who: 0, x: p.x, y: p.y });
+      if (t === T.ICE && this.slides()) { const n = DC.slideEnd(this.lv.t, idx(p.x, p.y), dx, dy, i => this.monAt(i % W, (i / W) | 0)); if (n !== idx(x, y)) { x = n % W; y = (n / W) | 0; t = this.tile(x, y); this.say('You slide.', 'dim'); } }
       const beside = p.god === 'brannoc' && this.threats().some(m => m.state === 'hunt' && cheb(m, p) === 1 && cheb(m, { x, y }) > 1);
       p.x = x; p.y = y; this.floods = {};
       if (beside) this.piety(-1);
@@ -892,16 +916,18 @@
       if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'make an offering' : 'see what this god offers'}.`, 'god');
       if (t === T.GATE) this.say(this.quest.key ? 'The gate stands open. Stairs lead down (>).' : 'A black gate, locked. The Lich King keeps the key.', 'dim');
       if (t === T.DOWN) this.say('Stairs lead down (>).', 'dim');
+      if (t === T.BRANCH) { const e = this.exitHere(); this.say(`A way into ${DC.PLACES[DC.splitPlace(e.to)[0]].name} (>).`, 'depth'); }
       this.spend((DC.RACES[p.race].moveDelay || 100) * (1 - 0.1 * this.mut('longlegs')) * (t === T.SHALLOW && !this.mut('gills') ? 1.3 : 1));
       return true;
     }
+    slides() { return !this.worn('stillwater'); }
     touchDoor(x, y) {
       const n = this.runesLeft();
       if (n) { this.say(`The door has no handle, only empty places for runes. It wants ${n} more.`, 'warn'); return false; }
       this.setTile(x, y, T.OPEN); this.say(this.plan.needs ? 'The runes leave your hand and sink into the door. It opens.' : 'The door knows you, and opens.', 'boss'); this.look(); this.spend(100); return true;
     }
     openChest(x, y) {
-      this.setTile(x, y, T.FLOOR);
+      this.setTile(x, y, T.FLOOR); const prize = this.lv.prize?.[idx(x, y)]; if (prize) { this.dropAt(x, y, this.makeArt(prize)); delete this.lv.prize; }
       const R = new Rng(hashSeed(this.lv.seed, 'chest', x, y));
       this.dropAt(x, y, this.randomGear(R, this.depth, 1)); this.dropAt(x, y, this.makeItem('gold', R.int(10, 25) + this.depth * 6));
       if (R.chance(0.5)) this.dropAt(x, y, this.randomCons(R, this.depth));
@@ -912,7 +938,7 @@
       this.say('No open door beside you.', 'dim'); return false;
     }
     stairs(dir) {
-      const e = this.exitHere(); if (e?.dir !== dir) return false;
+      const e = this.exitHere(); if (!e || (e.dir !== dir && !(dir === 'down' && e.dir === 'branch'))) return false;
       const q = this.quest;
       if (this.tile(this.p.x, this.p.y) === T.GATE && !q.key) { this.say('The gate is locked. The Lich King keeps the key.', 'warn'); return false; }
       if (q.orb && dir !== 'up') { this.say('Not down. Never down again. Run!', 'warn'); return false; }
@@ -935,15 +961,15 @@
 
     // One step of a path over tiles the player knows. Returns false when there is no way.
     route(goals) {
-      const p = this.p, l = this.lv, from = new Int32Array(W * H).fill(-1), start = idx(p.x, p.y), q = [start];
+      const ice = this.slides(), p = this.p, l = this.lv, from = new Int32Array(W * H).fill(-1), start = idx(p.x, p.y), q = [start];
       from[start] = start;
       const bad = new Set(l.clouds.map(c => idx(c.x, c.y)));
       for (const m of l.mons) if (!m.ally && (m.hidden || this.def(m).inert) && l.seen[idx(m.x, m.y)]) bad.add(idx(m.x, m.y));
       for (let h = 0; h < q.length; h++) {
         const c = q[h];
-        if (c !== start && goals(c)) { let n = c; while (from[n] !== start) n = from[n]; return [(n % W) - p.x, ((n / W) | 0) - p.y]; }
+        if (c !== start && goals(c)) { let n = c; while (from[n] !== start) n = from[n]; return [Math.sign((n % W) - p.x), Math.sign(((n / W) | 0) - p.y)]; }
         if (c !== start && (l.t[c] === T.CHEST || bad.has(c))) continue;
-        for (const [dx, dy] of DIRS) { const n = c + dx + dy * W; if (from[n] < 0 && l.seen[n] && (walkable(l.t[n]) || l.t[n] === T.CHEST || (l.t[n] === T.RUNEDOOR && goals(n)))) { if (bad.has(n) && !goals(n)) continue; from[n] = c; q.push(n); } }
+        for (const [dx, dy] of DIRS) { let n = c + dx + dy * W; if (l.t[n] === T.ICE && l.seen[n] && ice) { n = DC.slideEnd(l.t, c, dx, dy); if (from[n] < 0 && !l.seen[n] && goals(n)) { from[n] = c; q.push(n); continue; } } if (from[n] < 0 && l.seen[n] && (walkable(l.t[n]) || l.t[n] === T.CHEST || (l.t[n] === T.RUNEDOOR && goals(n)))) { if (bad.has(n) && !goals(n)) continue; from[n] = c; q.push(n); } }
       }
       return null;
     }
@@ -952,20 +978,34 @@
       if (this.threats().length) { this.say('Not with enemies in view. (Tab attacks.)', 'warn'); return 'blocked'; }
       const l = this.lv, want = new Set(l.items.filter(o => !o.dropped && (o.item.k !== 'orb' || this.orbFree())).map(o => idx(o.x, o.y)));
       for (const m of l.mons) if (m.hidden) want.add(idx(m.x, m.y));
-      const edge = n => c => (l.seen[c] === 2 && walkable(l.t[c])) || (l.seen[c] && (want.has(c) || l.t[c] === T.CHEST || (walkable(l.t[c]) && DIRS.slice(0, n).some(([dx, dy]) => !l.seen[c + dx + dy * W]))));
+      const edge = n => c => !l.seen[c] || (l.seen[c] === 2 && walkable(l.t[c])) || (l.seen[c] && (want.has(c) || l.t[c] === T.CHEST || (walkable(l.t[c]) && DIRS.slice(0, n).some(([dx, dy]) => !l.seen[c + dx + dy * W]))));
       const s = this.route(edge(4)) || this.route(edge(8));
       if (!s) return 'done';
       return this.move(...s) ? 'moved' : 'blocked';
     }
     travel(x, y) {
       if (this.threats().length) return false;
-      const s = this.route(c => c === idx(x, y));
+      const near = this.tile(x, y) === T.ICE && this.slides(); if (near && cheb(this.p, { x, y }) <= 1) return false;
+      const s = this.route(c => near ? cheb({ x: c % W, y: (c / W) | 0 }, { x, y }) <= 1 : c === idx(x, y));
       return s ? this.move(...s) : false;
+    }
+    // The way out of this floor that leads towards another place, over floors the player has seen.
+    exitTo(place) {
+      const from = new Map([[this.place, null]]), q = [this.place];
+      for (const a of q) for (const e of this.levels[a]?.exits || []) if (e.to && !from.has(e.to) && this.levels[a].seen[e.at] && (this.levels[a].t[e.at] !== T.GATE || this.quest.key)) { from.set(e.to, { a, e }); q.push(e.to); }
+      let s = from.get(place); while (s && s.a !== this.place) s = from.get(s.a); return s?.e || null;
+    }
+    // One step of a journey to another place. Returns false when there is no way, or an enemy in view.
+    journey(place) {
+      if (place === this.place || this.threats().length) return false;
+      const e = this.exitTo(place); if (!e) return false;
+      return this.exitHere() === e ? this.stairs(e.dir) : this.travel(e.at % W, (e.at / W) | 0);
     }
     autofight() {
       const m = this.nearest(), p = this.p;
       if (!m) { this.say('No enemies in view.', 'dim'); return false; }
-      if (cheb(m, p) > 1 && this.inRange(m)) return this.fire(m.x, m.y);
+      const clear = DC.line(this.lv.t, p.x, p.y, m.x, m.y).slice(0, -1).every(([a, b]) => !opaque(this.tile(a, b))); // seen round a corner is not enough
+      if (cheb(m, p) > 1 && this.inRange(m) && clear) return this.fire(m.x, m.y);
       if (cheb(m, p) === 1) return this.move(m.x - p.x, m.y - p.y);
       if (this.canReach(m)) { this.melee(m); return true; }
       const d = this.flood(m.x, m.y), best = this.stepBy(p, d, 1);
@@ -1040,10 +1080,11 @@
           continue;
         }
         for (const [a, b] of g.cells) {
-          if (p.x === a && p.y === b) { this.say(g.hit || 'The grave-circle erupts beneath you!', 'bad'); this.hurt(p, g.share ? this.maxHp() * g.share * (g.soft ? 60 / (60 + this.ac()) : 1) : R.int(...(g.dmg || [20, 38])), g.el || 'necro', null, g.cause || 'buried in a grave-circle'); }
+          if (p.x === a && p.y === b) { this.say(g.hit || 'The grave-circle erupts beneath you!', 'bad'); this.hurt(p, g.share ? this.maxHp() * g.share * (g.soft ? 60 / (60 + this.ac()) : 1) : R.int(...(g.dmg || [20, 38])), g.el || 'necro', null, g.cause || 'buried in a grave-circle'); if (g.afflict && !this.over) this.afflict(p, ...g.afflict); }
           const m = this.monAt(a, b); if (m?.ally) this.hurt(m, 30, 'phys', null);
           if (g.cloud && walkable(this.tile(a, b))) this.cloud(a, b, g.cloud, R.int(3, 5), 4, false);
         }
+        if (g.land && !this.over) DC.LAND[g.land](this, g);
       }
       for (const a of (this.arrivals || []).slice()) if (this.turn >= a.at && a.place === this.place) {
         this.arrivals.splice(this.arrivals.indexOf(a), 1);
@@ -1052,6 +1093,7 @@
       }
       if (p.god === 'quillith' && this.turn - (p.novel ||= this.turn) >= 500) { p.novel = this.turn; this.piety(-1); }
       if (this.quest.orb && !this.over) DC.escapeTick(this);
+      DC.meltTick(this);
       l.corpses = l.corpses.filter(c => this.turn - c.turn < 200);
       // Wanderers keep long rests from being free.
       l.age = (l.age || 0) + 1;
@@ -1067,6 +1109,7 @@
       if (d.inert || m.hidden || m.st.stun) return;
       const hid = p.st.vanish && !d.boss, seesYou = this.sees(m) && !hid, dist = hid ? 99 : cheb(m, p);
       if (m.ally) return this.actAlly(m, d);
+      if (m.state === 'sleep' && d.traits?.sleeper) { if (seesYou && dist <= 2) { this.wake(m); this.say(`${cap(this.mname(m))} tears itself out of the ice!`, 'bad'); this.interrupt = true; } return; }
       if (m.state === 'sleep' || m.state === 'wander') {
         if (seesYou) {
           const c = (m.state === 'sleep' ? 0.24 : 0.75) * (d.boss ? 9 : 1) * (1 - dist * 0.06) * (10 / (10 + this.stealth()));
@@ -1105,6 +1148,7 @@
     step(m, [x, y]) {
       if (this.tile(x, y) === T.DOOR) this.setTile(x, y, T.OPEN);
       if (this.sees(m) || this.vis[idx(x, y)]) this.fx.push({ type: 'step', who: m.id, x: m.x, y: m.y });
+      if (this.tile(x, y) === T.ICE) { const d = this.def(m); if (!d.fly && d.branch !== 'rime') { const n = DC.slideEnd(this.lv.t, idx(m.x, m.y), x - m.x, y - m.y, i => this.monAt(i % W, (i / W) | 0) || i === idx(this.p.x, this.p.y)); x = n % W; y = (n / W) | 0; } }
       m.x = x; m.y = y;
     }
     shuffle(m, d) {
@@ -1156,7 +1200,7 @@
       let n = this.dmgRoll(dmg * dmgScale(d));
       if (this.isPlayer(foe)) n = Math.max(1, n - R.int(0, physical ? this.ac() : this.ac() >> 2));
       n = this.hurt(foe, n, el, m);
-      if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))} hits you with ${physical ? 'an ' : ''}${name} for ${n}.`, 'hurt');
+      if (this.isPlayer(foe)) { this.say(`${cap(this.mname(m))} hits you with ${physical ? (/^[aeiou]/.test(name) ? 'an ' : 'a ') : ''}${name} for ${n}.`, 'hurt'); if (physical && d.ranged?.poison && !this.over) this.poison(foe, d.ranged.poison); }
       return true;
     }
     monCast(m, d, foe, k) {

@@ -138,5 +138,5 @@
       },
     },
   };
-  DC.traitTools = { ready, name, cheb, inLiquid };
+  DC.traitTools = { ready, name, cheb, inLiquid, cap };
 })();

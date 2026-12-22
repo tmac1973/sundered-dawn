@@ -8,4 +8,6 @@ import '../src/uniques.js';
 import '../src/layouts.js';
 import '../src/vaults.js';
 import '../src/deep.js';
+import '../src/branchmaps.js';
+import '../src/branches.js';
 import '../src/game.js';

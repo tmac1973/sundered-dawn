@@ -108,7 +108,7 @@
     fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), title: describeMon(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
     const boss = foes.find(m => g.def(m).unique); $('#boss').hidden = !boss; if (boss) fill($('#boss'), h('span', {}, g.def(boss).name), h('div', {}, h('i', { style: `width:${(boss.hp / boss.max) * 100}%` })));
     const flee = g.quest.orb && !g.over; $('#place').classList.toggle('flee', flee);
-    $('#place').textContent = flee ? `The Orb is yours. RUN! ${g.depth - 10} floor${g.depth > 11 ? 's' : ''} to the gate.` : `${DC.themeFor(g.place).name}, ${DC.placeName(g.place)}`;
+    $('#place').textContent = flee ? `The Orb is yours. RUN! ${g.depth - 10} floor${g.depth > 11 ? 's' : ''} to the gate.` : DC.placeTitle(g.place) + (g.plan.needs && g.lichDead ? `   Runes ${g.quest.runes.length}/${g.plan.needs}` : '');
     const log = $('#log'), fresh = g.log.slice(Math.min(ui.logged, g.log.length)), cues = new Set(fresh.map(m => m.cls));
     for (const m of fresh) log.append(h('p', { class: 'm-' + (m.cls || 'plain') }, m.txt));
     ui.logged = g.log.length; if (g.log.length >= 300) { g.log.splice(0, 150); ui.logged = g.log.length; }
@@ -121,7 +121,7 @@
   const danger = m => { const d = ui.g.def(m); if (d.lethal) return 'DEADLY'; const r = (d.hd + (d.unique ? 3 : 0)) / (ui.g.p.lvl + 1); return r > 1.25 ? 'deadly' : r > 0.8 ? 'dangerous' : r > 0.45 ? 'fair' : 'easy'; };
   function describeMon(m) {
     const g = ui.g, d = g.def(m), a = g.attackStats(g.weapon().range && cheb(m, g.p) > 1), res = Object.entries(d.res || {}).map(([k, v]) => `${v < 0 ? 'weak to' : v > 1 ? 'immune to' : 'resists'} ${{ pois: 'poison', necro: 'necromancy', elec: 'lightning', cold: 'cold', fire: 'fire', holy: 'holy' }[k]}`);
-    const does = [d.ranged && 'shoots arrows', d.spells && 'casts spells', d.poison && 'poisonous', d.drain && 'drains', d.split && 'splits when killed', d.regen && 'regenerates', d.speed > 105 && 'fast', d.speed < 95 && 'slow', d.fly && 'flies', ...Object.keys(d.traits || {}).map(k => ({ steal: 'steals', callkin: 'calls for help', riposte: 'punishes missed blows', raise: 'raises the dead', knockback: 'knocks you back', rally: 'leads a band', splitdeath: 'does not die once', firebomb: 'throws fire', waterambush: 'hides in water', gaze: 'has a slowing gaze', stalk: 'follows you on stairs', heal: 'heals others', web: 'traps you', relentless: 'never loses your trail', mirror: 'reflects spells', phase: 'walks through walls', silence: 'silences spells', burrow: 'digs through walls', charm: 'turns your allies', dim: 'dims your sight', pull: 'pulls you in', copyweapon: 'copies the brand of your weapon', eclipse: 'burns lines across the floor', shard: 'returns unless all three fall together' })[k])].filter(Boolean);
+    const does = [d.ranged && 'shoots arrows', d.spells && 'casts spells', d.poison && 'poisonous', d.drain && 'drains', d.split && 'splits when killed', d.regen && 'regenerates', d.speed > 105 && 'fast', d.speed < 95 && 'slow', d.fly && 'flies', ...Object.keys(d.traits || {}).map(k => ({ steal: 'steals', callkin: 'calls for help', riposte: 'punishes missed blows', raise: 'raises the dead', knockback: 'knocks you back', rally: 'leads a band', splitdeath: 'does not die once', firebomb: 'throws fire', waterambush: 'hides in water', gaze: 'has a slowing gaze', stalk: 'follows you on stairs', heal: 'heals others', web: 'traps you', relentless: 'never loses your trail', mirror: 'reflects spells', phase: 'walks through walls', silence: 'silences spells', burrow: 'digs through walls', charm: 'turns your allies', dim: 'dims your sight', pull: 'pulls you in', copyweapon: 'copies the brand of your weapon', charge: 'charges', slowhit: 'slows you when it hits', sleeper: 'wakes when you come near', queen: 'calls drones while her brood sacs are whole', hoar: 'freezes the floor and raises walls of ice', guardian: 'guards a rune', eclipse: 'burns lines across the floor', shard: 'returns unless all three fall together' })[k])].filter(Boolean);
     return `${cap(d.name)}. ${d.lethal ? 'DEADLY: far too strong for this floor. ' : ''}HP ${m.hp}/${m.max}, AC ${d.ac}, EV ${d.ev}. ${m.ally ? 'Serves you.' : `You hit ${Math.round(g.hitChance(a.acc, d.ev) * 100)}% of the time.`}${does.length ? ' ' + cap(does.join(', ')) + '.' : ''}${res.length ? ' ' + cap(res.join(', ')) + '.' : ''}`;
   }
   const lookAt = (x, y) => { const m = ui.g.monAt(x, y); return m?.sunk ? null : m; };
@@ -132,7 +132,7 @@
     for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.');
     const tele = g.telegraphs.find(t => t.cells.some(c => c[0] === x && c[1] === y)); if (tele) out.push(tele.what || 'A grave-circle, about to erupt!');
     const c = g.lv.clouds.find(c => c.x === x && c.y === y); if (c) out.push({ fire: 'Flames.', elec: 'A storm cloud.' }[c.el] || 'Freezing fog.');
-    const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} Stand on it to read more.` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.', g.quest.key ? 'A black gate, unlocked. Stairs lead down.' : 'A black gate, locked.', g.runesLeft() ? `A door with empty places for runes. It wants ${g.runesLeft()} more.` : 'A great door. It will open at your touch.', 'A wall that no force can break.', '', 'Ice. You will slide.'][t]);
+    const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} Stand on it to read more.` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.', g.quest.key ? 'A black gate, unlocked. Stairs lead down.' : 'A black gate, locked.', g.runesLeft() ? `A door with empty places for runes. It wants ${g.runesLeft()} more.` : 'A great door. It will open at your touch.', i === g.lv.hall?.door ? 'A sealed door. It answers only to the death of its guardian.' : 'A wall that no force can break.', t === T.BRANCH ? `A way into ${DC.PLACES[DC.splitPlace(g.lv.exits.find(e => e.at === i).to)[0]].name}.` : '', 'Ice. You slide until something stops you.', 'A wall of ice. It will melt soon.'][t]);
     return out.join(' ');
   }
 
@@ -159,6 +159,27 @@
     const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; skillWin(); } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
     open('Skills', h('div', {}, h('p', { class: 'dim' }, 'XP goes to the skills you use. Click to focus a skill (it trains even unused), again to switch it off.'), h('div', { class: 'two' }, Object.keys(DC.SKILLS).map(row))), null, 'wide');
   }
+  // Goes to another place floor by floor. Stops when something comes into view.
+  function goPlace(place) {
+    stop(); const g = ui.g; if (g.threats().length) { g.say('Not with enemies in view.', 'warn'); return after(); }
+    if (!g.exitTo(place)) { g.say('You know no way there from here.', 'dim'); return after(); }
+    g.interrupt = false;
+    const go = () => { ui.auto = null; if (ui.g !== g || g.over) return; const at = g.place, more = g.journey(place); if (g.place !== at) { view.cam = null; if (!g.threats().length) g.interrupt = false; } after(); if (more && !g.interrupt && g.place !== place) ui.auto = setTimeout(go, 30); };
+    go();
+  }
+  function placesWin() {
+    const g = ui.g, order = [...Object.keys(g.levels), ...g.plan.branches.filter(b => g.levels[`main:${b.from}`] && !g.levels[`${b.id}:1`]).map(b => `${b.id}:1`)], rank = pl => { const [b, n] = DC.splitPlace(pl); return b === 'main' ? n : g.plan.branches.find(x => x.id === b).from + n / 10; };
+    const keys = {}, list = order.sort((a, b) => rank(a) - rank(b)).map((pl, i) => {
+      const l = g.levels[pl], b = DC.splitPlace(pl)[0], notes = [], here = pl === g.place, go = () => { close(); goPlace(pl); };
+      if (!l) notes.push('not yet entered');
+      for (const [c, k] of Object.entries(l?.altars || {})) if (l.seen[c]) notes.push(`altar of ${DC.GODS[k].name}`);
+      for (const m of l?.mons || []) if (m.met && !m.ally && !m.sunk && DC.MONSTERS[m.k].unique) notes.push(DC.MONSTERS[m.k].name);
+      if (b !== 'main' && g.quest.runes.includes(b) && DC.isLast(pl)) notes.push(`${DC.PLACES[b].rune} taken`);
+      if (!here) keys[LET[i]] = go;
+      return h('button', { class: 'it', disabled: here, onclick: go }, h('kbd', {}, LET[i] || ''), h('span', { style: b === 'main' ? '' : `color:${DC.PLACES[b].color}` }, DC.placeTitle(pl)), h('small', { class: 'dim' }, (here ? 'you are here' : '') + (here && notes.length ? '; ' : '') + notes.join('; ')));
+    });
+    open('Places', h('div', { class: 'places' }, g.deep && g.plan.needs > 0 && h('p', { class: 'dim' }, `Runes: ${g.quest.runes.length ? g.quest.runes.map(r => DC.PLACES[r].rune).join(', ') : 'none yet'}. The last door wants ${g.plan.needs}.`), h('p', { class: 'dim' }, 'Click or press a letter to go there. You stop when an enemy comes into view.'), list), k => keys[k]?.(), 'wide');
+  }
   function charWin() {
     const g = ui.g, p = g.p, res = ['rF', 'rC', 'rP', 'rN'].map(k => `${DC.PROPS[k]} ${g.prop(k)}`), god = p.god && DC.GODS[p.god];
     open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res.join(', ')), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
@@ -177,7 +198,7 @@
       h('div', { class: 'row' }, h('button', { class: 'go', disabled: !can, onclick: yes }, h('kbd', {}, 'y'), mine ? (p.piety >= 100 ? 'Piety is full' : p.gold < 40 ? 'Offering needs 40 gold' : 'Offer 40 gold (+15 piety)') : old ? 'Switch to this god' : 'Worship'), h('button', { onclick: close }, h('kbd', {}, 'n'), mine ? 'Leave' : 'Walk away')))), key => { if (key === 'y') yes(); else if (key === 'n') close(); });
   }
   function help() {
-    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Shoot, throw, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['D', 'Places: where you have been, and quick travel'], ['f', 'Shoot, throw, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
     open('How to play', h('div', {}, h('p', {}, 'Kill the Lich King on floor 10, take his key, and go through the gate behind his throne. Take the Orb from floor 15 and carry it back up to the gate. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
       h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.', 'When the floor glows, move off it before it strikes.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
   }
@@ -215,7 +236,8 @@
   const explore = () => run(() => { const g = ui.g, r = g.explore(); if (r === 'done') g.say(g.lv.seen[g.exit('down')?.at] ? 'Nothing left to explore. Press > for the stairs.' : DC.isThrone(g.place) ? (g.deep && g.lichDead ? 'Nothing left to explore. The gate is open (>).' : 'Nothing left to explore but the throne.') : g.place === 'main:15' && !g.quest.boss ? (g.runesLeft() ? `Only the great door is left. It wants ${g.runesLeft()} more runes.` : 'Only the great door is left. Walk into it when you are ready.') : 'Nothing left to explore here.', 'dim'); return r === 'moved'; });
   const walkTo = (x, y) => run(() => ui.g.travel(x, y) && !(ui.g.p.x === x && ui.g.p.y === y));
   function goStairs(dir) {
-    const g = ui.g, s = g.exit(dir)?.at; if (s == null) return g.say('There is nothing below this.', 'dim');
+    const g = ui.g, here = g.exitHere(); if (dir === 'down' && here?.dir === 'branch') { g.stairs('down'); view.cam = null; return; }
+    const s = g.exit(dir)?.at; if (s == null) return g.say('There is nothing below this.', 'dim');
     if (idx(g.p.x, g.p.y) === s) { g.stairs(dir); view.cam = null; return; }
     if (!g.lv.seen[s]) return g.say(`You have not found the stairs ${dir} yet.`, 'dim');
     if (g.threats().length) return g.say('Not with enemies in view.', 'warn');
@@ -266,6 +288,7 @@
       case 'i': return inventory();
       case 'm': return skillWin();
       case 'C': case '@': return charWin();
+      case 'D': return placesWin();
       case 'x': return aim('', null, 0, true);
       case '?': return help();
       case 'M': mute(); g.say(`Sound ${snd.on ? 'on' : 'off'}.`, 'dim'); break;
@@ -299,7 +322,7 @@
     if (ui.auto) return stop();
     const m = g.vis[idx(x, y)] && lookAt(x, y), d = cheb(g.p, { x, y });
     if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1 && g.inRange(m)) g.fire(x, y); else if (d === 2 && g.canReach(m)) g.melee(m); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
-    if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); const e = g.exitHere(); if (e?.to) goStairs(e.dir); else g.wait(); return after(); }
+    if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); const e = g.exitHere(); if (e?.to) goStairs(e.dir === 'up' ? 'up' : 'down'); else g.wait(); return after(); }
     if (d === 1) { g.move(x - g.p.x, y - g.p.y); return after(); }
     if (g.threats().length) { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); return after(); }
     walkTo(x, y);

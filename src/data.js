@@ -280,4 +280,5 @@
   DC.isLast = place => { const [b, n] = DC.splitPlace(place); return n === DC.PLACES[b].floors; };
   DC.dangerCap = place => 10; // out-of-depth monsters go no deeper than this. Never raise it for floors 1-10.
   DC.placeName = place => { const [b, n] = DC.splitPlace(place); return b === 'main' ? `floor ${n}` : `floor ${n} of ${DC.PLACES[b].name}`; };
+  DC.placeTitle = place => `${DC.themeFor(place).name}, floor ${DC.splitPlace(place)[1]}`;
 })();

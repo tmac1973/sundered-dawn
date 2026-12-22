@@ -5,7 +5,7 @@
   const ROLES = { swarmfast: { hp: 0.6, dmg: 0.8, speed: 130, ev: 3 }, swarm: { hp: 0.4, dmg: 0.6 }, fast: { hp: 0.7, dmg: 0.8, speed: 130, ev: 3 }, brute: { hp: 1.5, dmg: 1.3, ev: -4, speed: 90 }, caster: { hp: 0.7, dmg: 0.5 }, guard: { ac: 5, speed: 90 } };
   DC.statsFor = (rank, D, role) => {
     const r = ROLES[role] || {}, hd = rank === 'fair' ? D + 2 : rank === 'lethal' ? D + 4 : rank === 'guardian' ? D + 3 : D;
-    const [hp, ac, dmg] = rank === 'fair' ? [7.5 * hd, 3 + hd / 2, 4 + 1.6 * hd] : rank === 'lethal' ? [9 * hd, 4 + hd / 2, 6 + 1.8 * hd] : rank === 'guardian' ? [200 * (1 + 0.08 * (D - 14)), 12, 22 * (1 + 0.06 * (D - 14))] : [6.5 * D, 4 + D / 2, 10 + D];
+    const [hp, ac, dmg] = rank === 'fair' ? [7.5 * hd, 3 + hd / 2, 4 + 1.6 * hd] : rank === 'lethal' ? [9 * hd, 4 + hd / 2, 6 + 1.8 * hd] : rank === 'guardian' ? [300 * (1 + 0.08 * (D - 14)), 12, 28 * (1 + 0.06 * (D - 14))] : [6.5 * D, 4 + D / 2, 10 + D];
     return { hd, hp: Math.round(hp * (r.hp || 1)), ac: Math.round(ac + (r.ac || 0)), ev: (rank === 'guardian' ? 12 : 11) + (r.ev || 0), dmg: Math.round(dmg * (r.dmg || 1)), speed: r.speed || 100 };
   };
   const cache = {};

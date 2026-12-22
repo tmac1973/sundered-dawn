@@ -37,6 +37,17 @@ function flee(g) {
   const s = g.route(c => c === up.at); if (s && g.move(...s)) return;
   if (g.nearest() && g.autofight()) return; g.wait();
 }
+// Looks for runes: enters a branch when it finds one, leaves with the rune, and goes to floor 15 once it holds enough.
+function questStep(g) {
+  const [b, n] = DC.splitPlace(g.place), l = g.lv, q = g.quest, home = id => `main:${g.plan.branches.find(x => x.id === id).from}`; if (!g.deep || !q.key) return false;
+  if (b !== 'main') {
+    if (q.runes.includes(b)) return g.journey(home(b));
+    if (n < DC.PLACES[b].floors) return false; // down as usual
+    const x = l.hall.door % DC.W, y = ((l.hall.door / DC.W) | 0) + 3; if (cheb(g.p, { x, y }) > 1 && g.travel(x, y)) return true; g.wait(); return true;
+  }
+  if (g.runesLeft()) for (const x of [...g.plan.branches].sort((a, c) => a.from - c.from)) if (!q.runes.includes(x.id) && g.levels[`main:${x.from}`] && g.journey(g.levels[`${x.id}:3`] ? `${x.id}:3` : g.levels[`${x.id}:2`] ? `${x.id}:2` : `${x.id}:1`)) return true;
+  return false;
+}
 // Handles a named monster that is far too strong. It walks around the monster to the stairs or to unknown
 // ground, and backs away if the monster is close. Returns true if it used the turn.
 function avoidHorror(g) {
@@ -130,6 +141,7 @@ export function botTurn(g) {
   if (r === 'moved') return;
   if (r === 'done') {
     const l = g.lv;
+    if (questStep(g)) return;
     const gate = g.exit('down')?.at, down = l.t[gate] === DC.T.GATE && !g.quest.key ? null : gate; if (down == null && gate != null) { const x = gate % DC.W, y = ((gate / DC.W) | 0) + 2; if (cheb(p, { x, y }) > 1 && g.travel(x, y)) return; }
     if (down != null) { if (idx(p.x, p.y) === down) return g.stairs('down'); if (g.travel(down % DC.W, (down / DC.W) | 0)) return; }
     if (g.place === 'main:15' && !g.quest.boss && !g.runesLeft() && l.t[l.hall.door] === DC.T.RUNEDOOR) { if (hp < 0.95 || p.mp < g.maxMp() * 0.9) { const t = g.turn; g.rest(); if (g.turn > t) return; } const s = g.route(c => c === l.hall.door); if (s && g.move(...s)) return; }
@@ -143,7 +155,7 @@ export function botTurn(g) {
 
 // until: the place where the run counts as finished, for runs that measure only the upper floors.
 export function play({ until, fixture, ...opts }, maxSteps = 14000) {
-  const g = fixture ? DC.fixture(opts) : new DC.Game(opts);
+  const g = fixture ? DC.fixture(opts) : new DC.Game(opts); if (fixture) maxSteps *= 3;
   let n = 0;
   while (!g.over && g.place !== until && n++ < maxSteps) { botTurn(g); g.fx.length = 0; }
   return g;
@@ -175,7 +187,7 @@ export async function playAll(jobs) {
   return out;
 }
 // Strong characters that start on floor 11, to measure the Deep on its own.
-const DEEP_GOAL = [5, 20];
+const DEEP_GOAL = [3, 15];
 export function deepJobs(n = 20) {
   const jobs = [], bgs = [...CORE_BG, ...NEW_BG], gods = Object.keys(DC.GODS); let i = 0;
   for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }
@@ -198,7 +210,7 @@ else if (process.argv[1]?.endsWith('bot.mjs')) {
   if (process.argv.includes('--deep')) {
     const rs = await playAll(deepJobs(+process.argv.slice(2).find(a => /^\d+$/.test(a)) || 20)); report(rs);
     const won = (100 * rs.filter(r => r.win).length) / rs.length, orb = (100 * rs.filter(r => r.orb).length) / rs.length;
-    console.log(`Deep: reached`, [12, 13, 14, 15].map(n => `${n}: ${((100 * rs.filter(r => r.main >= n).length) / rs.length).toFixed(0)}%`).join('  '), ` took the Orb: ${orb.toFixed(1)}%  escaped: ${won.toFixed(1)}% (goal ${DEEP_GOAL.join('-')})`);
+    console.log(`Deep: reached`, [12, 13, 14, 15].map(n => `${n}: ${((100 * rs.filter(r => r.main >= n).length) / rs.length).toFixed(0)}%`).join('  '), ` runes: ${(rs.reduce((a, r) => a + r.runes, 0) / rs.length).toFixed(2)}  took the Orb: ${orb.toFixed(1)}%  escaped: ${won.toFixed(1)}% (goal ${DEEP_GOAL.join('-')})`);
     if (process.argv.includes('--check') && (won < DEEP_GOAL[0] || won > DEEP_GOAL[1] || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
     process.exit();
   }

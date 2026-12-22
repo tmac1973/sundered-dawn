@@ -61,7 +61,7 @@
         if (!seen(x, y)) continue;
         const t = at(x, y), h = hash(x, y), X = x * S - ox, Y = y * S - oy, frame = Math.floor(now / 380) % 4, quad = (x & 1) + (y & 1) * 2;
         const put = im => c.drawImage(im, X, Y, S, S);
-        if (t === T.WALL || t === T.SEALED) {
+        if (t === T.WALL || (t === T.SEALED && idx(x, y) !== l.hall?.door)) {
           const face = FLOORISH(at(x, y + 1)) && seen(x, y + 1);
           put(face ? ts.face[h % 6] : ts.top[h % 4]);
           c.fillStyle = 'rgba(255,255,255,.13)'; const e = Math.max(1, S / 24);
@@ -77,6 +77,9 @@
         else if (t === T.SHALLOW) put(ts.shallow[frame][quad]);
         else if (t === T.DOOR) put(ts.door); else if (t === T.OPEN) put(ts.open);
         else if (t === T.DOWN) put(ts.down); else if (t === T.UP) put(ts.up);
+        else if (t === T.BRANCH) { const P = DC.PLACES[DC.splitPlace(l.exits.find(e => e.at === idx(x, y)).to)[0]]; put(ts.down); this.arch(c, X, Y, S, P.color, now); if (g.vis[idx(x, y)]) { const n = parseInt(P.color.slice(1), 16); glows.push([X + S / 2, Y + S / 2, S * 2.2, `${n >> 16},${(n >> 8) & 255},${n & 255}`, 0.3]); } }
+        else if (t === T.SEALED) { put(ts.door); c.fillStyle = 'rgba(30,20,60,.6)'; c.fillRect(X, Y, S, S); c.strokeStyle = `rgba(200,170,255,${0.6 + 0.3 * Math.sin(now / 400)})`; c.lineWidth = Math.max(1, S / 12); c.strokeRect(X + S * 0.25, Y + S * 0.25, S * 0.5, S * 0.5); c.beginPath(); c.moveTo(X + S * 0.25, Y + S * 0.25); c.lineTo(X + S * 0.75, Y + S * 0.75); c.moveTo(X + S * 0.75, Y + S * 0.25); c.lineTo(X + S * 0.25, Y + S * 0.75); c.stroke(); }
+        else if (t === T.ICE || t === T.ICEWALL) this.ice(c, X, Y, S, t === T.ICEWALL, h, put, ts, x, y, now);
         else if (t === T.GATE) { put(ts.down); this.arch(c, X, Y, S, '#a86bff', now); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 2, '170,110,255', 0.25]); }
         else if (t === T.RUNEDOOR) { put(ts.door); c.fillStyle = 'rgba(20,10,40,.55)'; c.fillRect(X, Y, S, S); this.runes(c, X, Y, S, g, now); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 2, '255,210,90', 0.25]); }
         else put(h % 9 === 0 ? ts.deco[h % ts.deco.length] : ts.floor[h % 6]);
@@ -97,7 +100,7 @@
       for (const o of l.items) if (seen(o.x, o.y)) {
         const [n, tint] = DC.itemLook(g, o.item), X = o.x * S - ox, Y = o.y * S - oy;
         if (o.item.art && g.vis[idx(o.x, o.y)]) glows.push([X + S / 2, Y + S / 2, S, '255,220,120', 0.35]);
-        if (o.item.k === 'orb') glows.push([X + S / 2, Y + S / 2, S * 2.5, '220,140,255', 0.3 + Math.sin(now / 300) * 0.1]);
+        if (o.item.k === 'rune') glows.push([X + S / 2, Y + S / 2, S * 2, '255,215,110', 0.3 + Math.sin(now / 300) * 0.1]); if (o.item.k === 'orb') glows.push([X + S / 2, Y + S / 2, S * 2.5, '220,140,255', 0.3 + Math.sin(now / 300) * 0.1]);
         this.spr(c, n, tint, X, Y, S, 0.66);
       }
       for (const q of g.telegraphs) for (const [x, y] of q.cells) { c.fillStyle = `rgba(${q.el === 'fire' ? '255,120,40' : q.el === 'cold' ? '120,210,255' : q.el === 'holy' ? '255,210,90' : '190,60,255'},${0.22 + 0.16 * Math.sin(now / 90)})`; c.fillRect(x * S - ox + 1, y * S - oy + 1, S - 2, S - 2); }
@@ -154,6 +157,13 @@
       const u = S / 32, f = Math.floor(now / 110) % 3; c.fillStyle = '#4c2c14'; c.fillRect(X + 15 * u, Y + 18 * u, 2 * u, 8 * u); c.fillStyle = '#777'; c.fillRect(X + 14 * u, Y + 18 * u, 4 * u, 2 * u);
       c.fillStyle = '#e8641e'; c.fillRect(X + 14 * u, Y + (13 - f) * u, 4 * u, (5 + f) * u); c.fillStyle = '#ffd75a'; c.fillRect(X + 15 * u, Y + (15 - (f & 1)) * u, 2 * u, 3 * u);
     }
+    // Ice is a pale sheet with a moving gleam, so it reads at every zoom. A wall of it stands up from the floor.
+    ice(c, X, Y, S, wall, h, put, ts, x, y, now) {
+      put(ts.floor[h % 6]); const u = S / 16; c.fillStyle = wall ? 'rgba(150,215,255,.92)' : 'rgba(170,228,255,.72)'; c.fillRect(X, Y, S, S);
+      if (wall) { c.fillStyle = 'rgba(235,250,255,.9)'; c.fillRect(X, Y, S, u * 4); c.fillStyle = 'rgba(60,120,170,.55)'; for (let i = 0; i < 4; i++) c.fillRect(X + u * (1 + i * 4), Y + u * (5 + ((h >> i) % 4)), u, u * 9); return; }
+      c.fillStyle = 'rgba(255,255,255,.55)'; const g = ((x * 3 + y * 5 + now / 160) % 24) | 0; if (g < 13) for (let i = 0; i < 4; i++) c.fillRect(X + u * (g + i < 16 ? g + i : 15), Y + u * (12 - i * 3), u, u * 2);
+      c.fillStyle = 'rgba(70,130,175,.5)'; if (h % 3 === 0) { c.fillRect(X + u * (2 + h % 6), Y + u * 4, u * 5, u / 2); c.fillRect(X + u * (6 + h % 6), Y + u * 4, u / 2, u * 5); }
+    }
     // A stone arch with a glow of its own, for gates and branch entrances.
     arch(c, X, Y, S, color, now) {
       const u = S / 16; c.fillStyle = '#17131f'; c.fillRect(X, Y, u * 3, S); c.fillRect(X + S - u * 3, Y, u * 3, S); c.fillRect(X, Y, S, u * 3);
@@ -190,8 +200,8 @@
     minimap(g) {
       const cv = this.mini, l = g.lv, k = 4; if (cv.width !== W * k) { cv.width = W * k; cv.height = H * k; }
       const c = cv.getContext('2d'); c.fillStyle = '#0b0a10'; c.fillRect(0, 0, cv.width, cv.height);
-      const col = { [T.WALL]: '#3d3850', [T.WATER]: '#2f5f92', [T.SHALLOW]: '#5a84a4', [T.LAVA]: '#d2551e', [T.DOOR]: '#a8713a', [T.OPEN]: '#a8713a', [T.DOWN]: '#ffe27a', [T.UP]: '#fff', [T.ALTAR]: '#d58bff', [T.CHEST]: '#ffb13c', [T.PILLAR]: '#5b5570', [T.GATE]: '#b48bff', [T.RUNEDOOR]: '#ffd24a', [T.SEALED]: '#6b559c' };
-      for (let i = 0; i < l.t.length; i++) if (l.seen[i]) { c.fillStyle = col[l.t[i]] || (g.vis[i] ? '#a79c86' : '#6d665a'); c.fillRect((i % W) * k, ((i / W) | 0) * k, k, k); }
+      const col = { [T.WALL]: '#3d3850', [T.WATER]: '#2f5f92', [T.SHALLOW]: '#5a84a4', [T.LAVA]: '#d2551e', [T.DOOR]: '#a8713a', [T.OPEN]: '#a8713a', [T.DOWN]: '#ffe27a', [T.UP]: '#fff', [T.ALTAR]: '#d58bff', [T.CHEST]: '#ffb13c', [T.PILLAR]: '#5b5570', [T.GATE]: '#b48bff', [T.RUNEDOOR]: '#ffd24a', [T.SEALED]: '#6b559c', [T.ICE]: '#a9dcf2', [T.ICEWALL]: '#e4f6ff' };
+      for (let i = 0; i < l.t.length; i++) if (l.seen[i]) { c.fillStyle = (l.t[i] === T.BRANCH && DC.PLACES[DC.splitPlace(l.exits.find(e => e.at === i).to)[0]].color) || col[l.t[i]] || (g.vis[i] ? '#a79c86' : '#6d665a'); c.fillRect((i % W) * k, ((i / W) | 0) * k, k, k); }
       const dot = (o, s, r = 0) => { c.fillStyle = s; c.fillRect(o.x * k - r, o.y * k - r, k + r * 2, k + r * 2); };
       for (const o of l.items) if (l.seen[idx(o.x, o.y)]) dot(o, '#6fd8ff');
       for (const m of l.mons) if ((g.vis[idx(m.x, m.y)] || g.sensed?.includes(m.id)) && !m.hidden && !m.sunk) dot(m, m.ally ? '#5fd0a0' : '#ff4d4d');

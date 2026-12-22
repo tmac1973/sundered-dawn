@@ -277,57 +277,83 @@
   },
   "m_drone": {
    "kind": "creature",
-   "prompt": "Hive Drone: an angry giant bee insect soldier with six legs and amber stripes, small wings, stinger forward."
+   "prompt": "Hive Drone: an angry giant bee insect soldier with six legs and amber stripes, small wings, stinger forward.",
+   "seed": 80000,
+   "pick": 2
   },
   "m_spitter": {
    "kind": "creature",
-   "prompt": "Hive Spitter: a green and amber beetle-like insect with a swollen acid sac, dripping green venom from its mouth."
+   "prompt": "Hive Spitter: a green and amber beetle-like insect with a swollen acid sac, dripping green venom from its mouth.",
+   "seed": 890121,
+   "pick": 2
   },
   "m_nurse": {
    "kind": "creature",
-   "prompt": "Hive Nurse: a pale plump bee with long delicate arms holding a glowing glob of royal jelly."
+   "prompt": "Hive Nurse: a pale plump bee with long delicate arms holding a glowing glob of royal jelly.",
+   "seed": 832359,
+   "pick": 1
   },
   "m_honeyooze": {
    "kind": "creature",
-   "prompt": "Honey Ooze: a thick translucent golden honey blob with drowned insects inside, dripping."
+   "prompt": "Honey Ooze: a thick translucent golden honey blob with drowned insects inside, dripping.",
+   "seed": 951601,
+   "pick": 2
   },
   "m_lancer": {
    "kind": "creature",
-   "prompt": "Wasp Lancer: a fast sleek red and black giant wasp, long lance-like stinger, narrow wings, diving pose."
+   "prompt": "Wasp Lancer: a fast sleek red and black giant wasp, long lance-like stinger, narrow wings, diving pose.",
+   "seed": 300090,
+   "pick": 1
   },
   "m_sac": {
-   "kind": "creature",
-   "prompt": "Larva Sac: a pulsing waxy egg sac glued to the ground, pale larvae visible inside, honeycomb wax around it."
+   "kind": "thing",
+   "prompt": "One swollen translucent pale insect egg sac with dark larvae curled inside, stuck to a base of golden honeycomb wax. Only the egg sac.",
+   "seed": 318936,
+   "pick": 2
   },
   "b_amberthrace": {
    "kind": "creature",
    "prompt": "Queen Amberthrace: a gigantic regal bee queen monster, huge amber striped abdomen, golden crown-like horns, four clawed arms, wide wings, cruel face.",
-   "big": true
+   "big": true,
+   "seed": 129925,
+   "pick": 2
   },
   "m_iceimp": {
    "kind": "creature",
-   "prompt": "Ice Imp: a small spiky blue imp of ice with sharp icicle horns, grinning."
+   "prompt": "Ice Imp: a small spiky blue imp of ice with sharp icicle horns, grinning.",
+   "seed": 452954,
+   "pick": 2
   },
   "m_glasswolf": {
    "kind": "creature",
-   "prompt": "Glass Wolf: a wolf made of clear blue ice crystal, sharp glassy fur, glowing white eyes, prowling."
+   "prompt": "Glass Wolf: a wolf made of clear blue ice crystal, sharp glassy fur, glowing white eyes, prowling.",
+   "seed": 406864,
+   "pick": 1
   },
   "m_frostgiant": {
    "kind": "creature",
-   "prompt": "Frost Giant: a massive blue-skinned giant with icy beard, fur kilt, huge ice club."
+   "prompt": "Frost Giant: a massive blue-skinned giant with icy beard, fur kilt, huge ice club.",
+   "seed": 669366,
+   "pick": 2
   },
   "m_seer": {
    "kind": "creature",
-   "prompt": "Snowblind Seer: a hooded white-robed old mystic with bandaged eyes, frost-covered staff, snow swirling."
+   "prompt": "Snowblind Seer: a hooded white-robed old mystic with bandaged eyes, frost-covered staff, snow swirling.",
+   "seed": 294774,
+   "pick": 2
   },
   "m_sleeper": {
    "kind": "creature",
-   "prompt": "Frozen Sleeper: an ancient armoured warrior encased in a block of cracked blue ice, one arm breaking free."
+   "prompt": "Frozen Sleeper: an ancient armoured warrior encased in a block of cracked blue ice, one arm breaking free.",
+   "seed": 599950,
+   "pick": 1
   },
   "b_hoar": {
    "kind": "creature",
    "prompt": "Old Father Hoar: an ancient colossal winter king of ice and frost, long icicle beard, crown of icicles, tattered white furs, great frozen scythe, pale blue glowing eyes.",
-   "big": true
+   "big": true,
+   "seed": 887919,
+   "pick": 2
   },
   "m_drowned": {
    "kind": "creature",
