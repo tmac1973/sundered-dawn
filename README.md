@@ -21,5 +21,9 @@ Every new game has a new dungeon. Type a seed on the character screen to replay 
 | `src/view.js`, `src/ui.js` | The map and effects; screens, keys, mouse, sound, saving |
 | `src/sprites.js` | Generated from `assets/sprites/`. Run `npm run sprites` after changing a PNG |
 
+To add or remake a sprite, write its prompt in `assets/sprite-prompts.json`. Then run `npm run gen -- NAME`,
+look at the pictures in `assets/candidates/`, choose one with `npm run gen -- --pick NAME 1`, and run
+`npm run sprites`. This needs Python 3 with Pillow, and the image server (set `SPRITE_SERVER` if it is not compute2).
+
 `npm test` runs the tests (Node 22 or later). `npm run balance` has a simple bot play 240 games and
 reports where it dies. Difficulty is set by `hpScale` and `dmgScale` at the top of `src/game.js`.

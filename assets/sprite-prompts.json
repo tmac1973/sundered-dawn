@@ -1,0 +1,520 @@
+{
+ "styles": {
+  "creature": "Single monster game sprite. Detailed 16-bit pixel art, dark fantasy roguelike RPG, muted earthy colours, thick near-black outline, hard shading, isolated on a plain solid pure white background, no backdrop, no frame. No text, no letters, no ground, no shadow. Full body visible, facing the viewer, one figure centred, grim and readable at small size.",
+  "item": "Single inventory item icon. Detailed 16-bit pixel art, dark fantasy roguelike RPG, muted earthy colours, thick near-black outline, hard shading, isolated on a plain solid pure white background, no backdrop, no frame. No text, no letters, no ground, no shadow. One object centred, large in the frame, no hands.",
+  "altar": "Single dungeon altar game sprite. Detailed 16-bit pixel art, dark fantasy roguelike RPG, muted earthy colours, thick near-black outline, hard shading, isolated on a plain solid pure white background, no backdrop, no frame. No text, no letters, no ground, no shadow. Front view, one stone altar centred, wide and sturdy."
+ },
+ "sprites": {
+  "player_mycon": {
+   "kind": "creature",
+   "prompt": "A menacing fungal husk adventurer: hunched humanoid corpse overgrown with fungus, cracked dark brown and bruised purple mushroom cap split open with pale gills, hollow black eye sockets, no smile, tattered cloth wraps, thick root arms, hanging spore tendrils."
+  },
+  "u_pip": {
+   "kind": "creature",
+   "prompt": "Pip Quickfinger: a skinny sly ratfolk thief in a patched teal hood, crouching, clutching a fat gold purse, curved knife in the other hand.",
+   "seed": 651988,
+   "pick": 1
+  },
+  "u_snagtooth": {
+   "kind": "creature",
+   "prompt": "Old Snagtooth: a huge scarred grey rat with one long broken tooth, torn ears, one white blind eye, hunched and snarling.",
+   "seed": 581677,
+   "pick": 1
+  },
+  "u_candle": {
+   "kind": "creature",
+   "prompt": "Brother Candle: a mad gaunt monk in a wax-stained ochre robe, lit candles melting on his bald head and shoulders, holding a burning candelabrum.",
+   "seed": 403578,
+   "pick": 1
+  },
+  "u_sable": {
+   "kind": "creature",
+   "prompt": "Sable the Duellist: an elegant masked swordswoman in a black and crimson coat, thin rapier raised, wide hat with a feather.",
+   "seed": 85851,
+   "pick": 1
+  },
+  "u_marrowanne": {
+   "kind": "creature",
+   "prompt": "Marrow-Anne: an old bone witch in a ragged brown shawl, necklace of skulls, holding a carved femur wand glowing green.",
+   "seed": 391043,
+   "pick": 1
+  },
+  "u_moth": {
+   "kind": "creature",
+   "prompt": "The Twice-Born Moth: a giant pale death's-head moth with wide dusty grey and violet wings, skull pattern on the thorax, glowing eyes, wings spread.",
+   "seed": 886928,
+   "pick": 1
+  },
+  "u_kettle": {
+   "kind": "creature",
+   "prompt": "Kettle: a wild-eyed goblin fire-thrower wearing a dented iron kettle as a helmet, bandolier of clay firebombs, one lit bomb in hand.",
+   "seed": 371164,
+   "pick": 1
+  },
+  "u_bride": {
+   "kind": "creature",
+   "prompt": "The Drowned Bride: a ghostly pale woman in a rotted wet white wedding dress, long dark seaweed hair, veil, dripping blue water, black eyes.",
+   "seed": 206129,
+   "pick": 1
+  },
+  "u_harrow": {
+   "kind": "creature",
+   "prompt": "Widow Harrow: a spider-woman, upper body of a stern woman in black, lower body of a big black spider with red marks.",
+   "seed": 641815,
+   "pick": 1
+  },
+  "u_ruska": {
+   "kind": "creature",
+   "prompt": "Captain Ruska: a tall female orc captain in red-plumed iron helmet and battered plate, war banner on her back, broad cleaver.",
+   "seed": 500346,
+   "pick": 1
+  },
+  "u_cobb": {
+   "kind": "creature",
+   "prompt": "Cobb the Patient: a squat stone gargoyle man with moss on his shoulders, chunky grey stone skin, patient narrow yellow eyes, huge fists.",
+   "seed": 219242,
+   "pick": 1
+  },
+  "u_hunger": {
+   "kind": "creature",
+   "prompt": "The Slow Hunger: a huge bloated pale shambling ghoul, enormous mouth across its belly full of teeth, tiny head, long dragging arms.",
+   "seed": 622316,
+   "pick": 1
+  },
+  "u_tollkeeper": {
+   "kind": "creature",
+   "prompt": "The Toll-Keeper: an enormous ogre in rusted chains and an iron half-mask, a giant spiked toll-gate beam over his shoulder as a club.",
+   "seed": 577836,
+   "pick": 1
+  },
+  "u_huntsman": {
+   "kind": "creature",
+   "prompt": "The Pale Huntsman: a tall skeletal white archer in a grey wolf-fur cloak and antlered skull helm, drawing a long bone bow.",
+   "seed": 987410,
+   "pick": 1
+  },
+  "u_osk": {
+   "kind": "creature",
+   "prompt": "Nine-Eyed Osk: a floating fleshy purple beast, one large central eye and eight smaller eyes on stalks, fanged mouth.",
+   "seed": 413486,
+   "pick": 1
+  },
+  "u_aldous": {
+   "kind": "creature",
+   "prompt": "Sir Aldous the Late: an undead knight in tarnished silver plate with a torn blue tabard, skull face in an open helm, longsword and shield.",
+   "seed": 449484,
+   "pick": 1
+  },
+  "u_lamplighter": {
+   "kind": "creature",
+   "prompt": "The Lamplighter: a very tall thin faceless man in a long black coat and top hat, holding a long pole with a cold white lantern."
+  },
+  "u_hesper": {
+   "kind": "creature",
+   "prompt": "Hesper Unborn: a translucent violet ghost child-shaped only in outline as a robed faceless adult spirit, trailing star-lit mist, hands folded."
+  },
+  "u_cartographer": {
+   "kind": "creature",
+   "prompt": "The Cartographer: a hunched robed scholar with a brass spyglass for an eye, wrapped in floating torn maps, ink-stained claws."
+  },
+  "u_vey": {
+   "kind": "creature",
+   "prompt": "Two-Shadow Vey: a slim assassin split down the middle, half white clothes half black clothes, two daggers, mirrored mask."
+  },
+  "u_shardmother": {
+   "kind": "creature",
+   "prompt": "Mother of Shards: a towering figure made of broken jagged violet and white crystal pieces floating together, glowing cracks, many arms."
+  },
+  "u_unlit": {
+   "kind": "creature",
+   "prompt": "The Unlit Saint: a tall armoured saint statue in black stone robes, broken dark halo behind the head, hands in prayer, no face."
+  },
+  "u_regret": {
+   "kind": "creature",
+   "prompt": "Vorthas's Regret: a huge crawling mass of bones wearing a cracked golden crown, violet soul-fire in its ribs, two giant skeletal hands."
+  },
+  "u_honeycomb": {
+   "kind": "creature",
+   "prompt": "Brother Honeycomb: a fat beekeeper monk with honeycomb growing out of his body and face, dripping golden honey, bees around him."
+  },
+  "u_splitdrone": {
+   "kind": "creature",
+   "prompt": "The Split Drone: a giant wasp with two fused heads and four wings, amber and black armour, long stinger."
+  },
+  "u_vesperine": {
+   "kind": "creature",
+   "prompt": "Vesperine: a deadly slender wasp-woman warrior, black and gold chitin armour, translucent wings, long needle lance."
+  },
+  "u_yrsa": {
+   "kind": "creature",
+   "prompt": "Yrsa Coldhands: a muscular frost giantess with white braids, fur armour, huge ice-covered blue fists."
+  },
+  "u_glasshart": {
+   "kind": "creature",
+   "prompt": "The Glass Hart: a noble stag made of clear pale-blue glass and ice, tall branching crystal antlers, glowing chest."
+  },
+  "u_icething": {
+   "kind": "creature",
+   "prompt": "The Thing in the Ice: a many-legged dark tentacled horror half covered in broken blue ice blocks, one red eye."
+  },
+  "u_bilge": {
+   "kind": "creature",
+   "prompt": "Captain Bilge: a drowned pirate captain with a barnacled face, tricorn hat, rotten navy coat, rusty hook and cutlass."
+  },
+  "u_undertow": {
+   "kind": "creature",
+   "prompt": "Sister Undertow: a pale drowned nun with octopus tentacles under her dark green habit, webbed hands, calm smile."
+  },
+  "u_bell": {
+   "kind": "creature",
+   "prompt": "The Bell Below: a giant barnacled bronze church bell walking on many crab legs, one glowing blue eye inside the bell."
+  },
+  "u_marten": {
+   "kind": "creature",
+   "prompt": "Tick-Tock Marten: a sneaky clockwork weasel automaton of brass standing upright, wind-up key in its back, stolen coins in paws."
+  },
+  "u_unitnine": {
+   "kind": "creature",
+   "prompt": "Unit Nine: a polished steel duelling automaton, slim humanoid robot of brass gears, two thin blades for arms, number-less blank faceplate with one red lens."
+  },
+  "u_overwound": {
+   "kind": "creature",
+   "prompt": "The Overwound: a large broken clockwork beast with springs bursting out, spinning gears, red hot steam vents, four piston legs."
+  },
+  "u_holm": {
+   "kind": "creature",
+   "prompt": "Digger Holm: a broad undead miner covered in grave dirt, shovel claws, lantern on a leather cap, grey skin."
+  },
+  "u_ossia": {
+   "kind": "creature",
+   "prompt": "Lady Ossia: an elegant skeleton noblewoman in a high-collared ivory gown made of ribs and bone lace, bone fan."
+  },
+  "u_choirmaster": {
+   "kind": "creature",
+   "prompt": "The Choirmaster: a tall skeletal conductor in a black tailcoat holding a baton, several small ghost skulls singing around him."
+  },
+  "u_puck": {
+   "kind": "creature",
+   "prompt": "Puck-of-the-Pins: a mischievous small fae trickster in a leaf jacket covered with pins, pointed ears, wicked grin, giant sewing needle."
+  },
+  "u_greenteeth": {
+   "kind": "creature",
+   "prompt": "Greenteeth: a horrible green river hag with long wet weed hair, big sharp green teeth, long clawed fingers."
+  },
+  "u_lasthound": {
+   "kind": "creature",
+   "prompt": "The Hunt's Last Hound: a huge spectral white hunting hound with red ears and burning red eyes, broken chain collar."
+  },
+  "m_pilgrim": {
+   "kind": "creature",
+   "prompt": "Hollow Pilgrim: a grey hooded robed figure with an empty black hole where the face and chest should be, walking staff, pale ash skin hands."
+  },
+  "m_shardhound": {
+   "kind": "creature",
+   "prompt": "Shard Hound: a lean dog-like beast made of jagged violet crystal shards, glowing white cracks."
+  },
+  "m_lighteater": {
+   "kind": "creature",
+   "prompt": "Light-Eater: a black shadow creature like a floating ink cloud with a wide white-toothed mouth and long thin arms."
+  },
+  "m_unmade": {
+   "kind": "creature",
+   "prompt": "Unmade Knight: a black suit of plate armour broken in floating pieces, pale light shining between the pieces, broken greatsword."
+  },
+  "m_gwisp": {
+   "kind": "creature",
+   "prompt": "Gravity Wisp: a dark sphere with a bright violet ring orbiting it, small stones circling, tiny lightning."
+  },
+  "m_mirrorshade": {
+   "kind": "creature",
+   "prompt": "Mirror Shade: a humanoid made of polished silver mirror glass with a dark outline, blank reflective face, holding a mirror sword."
+  },
+  "m_choir": {
+   "kind": "creature",
+   "prompt": "Dawnless Choir: three fused robed ghosts with open singing mouths and no eyes, pale lavender robes, one body."
+  },
+  "m_colossus": {
+   "kind": "creature",
+   "prompt": "Broken Colossus: a gigantic cracked white marble statue warrior missing one arm, violet light in the cracks, heavy fists."
+  },
+  "m_hunter": {
+   "kind": "creature",
+   "prompt": "Dusk Hunter: a tall lean black-armoured demon hunter with a violet burning blindfold, long curved spear, ragged cape."
+  },
+  "b_eclipse": {
+   "kind": "creature",
+   "prompt": "The Eclipse: a terrifying cosmic being, a black sun disc with a burning golden corona as its head, tall robed body of dark night sky and broken gold armour, six long arms, floating.",
+   "big": true
+  },
+  "m_eclipseshard": {
+   "kind": "creature",
+   "prompt": "A burning black shard of a dead sun with a golden rim of fire and one glaring golden eye, floating."
+  },
+  "m_drone": {
+   "kind": "creature",
+   "prompt": "Hive Drone: an angry giant bee insect soldier with six legs and amber stripes, small wings, stinger forward."
+  },
+  "m_spitter": {
+   "kind": "creature",
+   "prompt": "Hive Spitter: a green and amber beetle-like insect with a swollen acid sac, dripping green venom from its mouth."
+  },
+  "m_nurse": {
+   "kind": "creature",
+   "prompt": "Hive Nurse: a pale plump bee with long delicate arms holding a glowing glob of royal jelly."
+  },
+  "m_honeyooze": {
+   "kind": "creature",
+   "prompt": "Honey Ooze: a thick translucent golden honey blob with drowned insects inside, dripping."
+  },
+  "m_lancer": {
+   "kind": "creature",
+   "prompt": "Wasp Lancer: a fast sleek red and black giant wasp, long lance-like stinger, narrow wings, diving pose."
+  },
+  "m_sac": {
+   "kind": "creature",
+   "prompt": "Larva Sac: a pulsing waxy egg sac glued to the ground, pale larvae visible inside, honeycomb wax around it."
+  },
+  "b_amberthrace": {
+   "kind": "creature",
+   "prompt": "Queen Amberthrace: a gigantic regal bee queen monster, huge amber striped abdomen, golden crown-like horns, four clawed arms, wide wings, cruel face.",
+   "big": true
+  },
+  "m_iceimp": {
+   "kind": "creature",
+   "prompt": "Ice Imp: a small spiky blue imp of ice with sharp icicle horns, grinning."
+  },
+  "m_glasswolf": {
+   "kind": "creature",
+   "prompt": "Glass Wolf: a wolf made of clear blue ice crystal, sharp glassy fur, glowing white eyes, prowling."
+  },
+  "m_frostgiant": {
+   "kind": "creature",
+   "prompt": "Frost Giant: a massive blue-skinned giant with icy beard, fur kilt, huge ice club."
+  },
+  "m_seer": {
+   "kind": "creature",
+   "prompt": "Snowblind Seer: a hooded white-robed old mystic with bandaged eyes, frost-covered staff, snow swirling."
+  },
+  "m_sleeper": {
+   "kind": "creature",
+   "prompt": "Frozen Sleeper: an ancient armoured warrior encased in a block of cracked blue ice, one arm breaking free."
+  },
+  "b_hoar": {
+   "kind": "creature",
+   "prompt": "Old Father Hoar: an ancient colossal winter king of ice and frost, long icicle beard, crown of icicles, tattered white furs, great frozen scythe, pale blue glowing eyes.",
+   "big": true
+  },
+  "m_drowned": {
+   "kind": "creature",
+   "prompt": "Drowned Acolyte: a bloated blue-green drowned cultist in a wet teal robe with shell jewellery, coral dagger."
+  },
+  "m_eel": {
+   "kind": "creature",
+   "prompt": "Giant Eel: a thick dark green moray eel coiled and rearing up, open jaws with needle teeth."
+  },
+  "m_tidepriest": {
+   "kind": "creature",
+   "prompt": "Tide Priest: a fish-headed priest in ornate sea-blue robes, trident staff with a glowing water orb."
+  },
+  "m_coralgolem": {
+   "kind": "creature",
+   "prompt": "Coral Golem: a bulky golem of pink and orange coral and wet stone, barnacles, heavy arms."
+  },
+  "m_siren": {
+   "kind": "creature",
+   "prompt": "Siren: a menacing pale sea-woman with fish-tail lower body, scaled armour covering her torso, dark hair, open singing mouth with sharp teeth."
+  },
+  "m_crab": {
+   "kind": "creature",
+   "prompt": "Deep Crab: a large armoured dark blue crab with one oversized claw and glowing eye stalks."
+  },
+  "b_ithmaal": {
+   "kind": "creature",
+   "prompt": "Ithmaal the Tidebound: a colossal ancient sea-god warden, deep blue scaled body chained with green bronze chains, beard of tentacles, coral crown, huge trident.",
+   "big": true
+  },
+  "m_sentinel": {
+   "kind": "creature",
+   "prompt": "Clockwork Sentinel: a heavy brass humanoid automaton guard, round porthole eye, halberd, gears visible in the chest."
+  },
+  "m_springhound": {
+   "kind": "creature",
+   "prompt": "Spring Hound: a brass clockwork dog with coiled spring legs, saw-blade jaws, red lens eyes."
+  },
+  "m_repeater": {
+   "kind": "creature",
+   "prompt": "Repeater: a tripod brass automaton turret with a rotating multi-barrel crossbow and one glass eye."
+  },
+  "m_mender": {
+   "kind": "creature",
+   "prompt": "Mender: a small spidery brass repair robot with many thin tool arms, blue welding spark."
+  },
+  "m_shieldauto": {
+   "kind": "creature",
+   "prompt": "Shield Automaton: a squat iron robot hidden behind a huge round riveted tower shield, small glowing eyes above it."
+  },
+  "m_beetle": {
+   "kind": "creature",
+   "prompt": "Bomb Beetle: a round brass clockwork beetle with a lit fuse on its back, glowing orange cracks."
+  },
+  "b_regulator": {
+   "kind": "creature",
+   "prompt": "The Regulator: a towering clockwork judge machine, a huge white clock face without numbers as its head, brass robe-like plating, four arms with hammer, blade, gear and pendulum.",
+   "big": true
+  },
+  "m_gravedigger": {
+   "kind": "creature",
+   "prompt": "Gravedigger: a stooped rotting man in a muddy long coat and flat cap, rusty shovel over the shoulder, lantern."
+  },
+  "m_bonehydra": {
+   "kind": "creature",
+   "prompt": "Bone Hydra: a skeletal hydra with three serpent skull heads on long vertebra necks, green glow in the eyes."
+  },
+  "m_mourner": {
+   "kind": "creature",
+   "prompt": "Mourner: a floating veiled ghost woman in black mourning dress, hands over her face, grey tears."
+  },
+  "m_ossuary": {
+   "kind": "creature",
+   "prompt": "Ossuary Guard: a large warrior built of stacked skulls and bones, bone tower shield and mace."
+  },
+  "m_flock": {
+   "kind": "creature",
+   "prompt": "Carrion Flock: a tight swarm of three ragged black crows with red eyes flying together, loose feathers."
+  },
+  "m_palegardener": {
+   "kind": "creature",
+   "prompt": "Pale Gardener: a thin undead gardener in a wide straw hat and pale green apron, holding pruning shears and white flowers."
+  },
+  "b_gardener": {
+   "kind": "creature",
+   "prompt": "The Last Gardener: a giant skeletal gardener reaper overgrown with white roses and thorn vines, wide ragged hat, enormous scythe, moss cloak, green soul lights.",
+   "big": true
+  },
+  "m_thornling": {
+   "kind": "creature",
+   "prompt": "Thornling: a small aggressive plant goblin made of brambles and thorns, red berry eyes."
+  },
+  "m_willowisp": {
+   "kind": "creature",
+   "prompt": "Will-o'-Wisp: a floating pale green flame spirit with a faint sly face inside."
+  },
+  "m_dryad": {
+   "kind": "creature",
+   "prompt": "Dryad: a fierce tree-woman with bark skin fully covered in leaves and bark, branch hair, root feet, green eyes."
+  },
+  "m_fox": {
+   "kind": "creature",
+   "prompt": "Glamour Fox: a sly fox with violet magical fire on three tails, golden eyes, sitting alert."
+  },
+  "m_stag": {
+   "kind": "creature",
+   "prompt": "Moon Stag: a dark blue stag with silver glowing crescent moon antlers, lowered head to charge."
+  },
+  "m_faeknight": {
+   "kind": "creature",
+   "prompt": "Fae Knight: a slender elf-like knight in shining green leaf-shaped plate armour, moth-wing cape, thin silver sword."
+  },
+  "b_lady": {
+   "kind": "creature",
+   "prompt": "The Lady Under Leaves: a tall terrible fae queen in a gown of dark autumn leaves, antler crown, pale mask-like face, long wooden fingers, butterflies.",
+   "big": true
+  },
+  "m_whelp": {
+   "kind": "creature",
+   "prompt": "Summoned Whelp: a small loyal red baby drake with tiny wings, breathing a little flame."
+  },
+  "m_blade": {
+   "kind": "creature",
+   "prompt": "Spectral Blade: a floating glowing blue ghost sword with a trail of light, no holder."
+  },
+  "m_warbear": {
+   "kind": "creature",
+   "prompt": "Summoned Warbear: a big brown bear in leather and iron war armour, roaring, standing."
+  },
+  "m_wolf": {
+   "kind": "creature",
+   "prompt": "Summoned Wolf: a grey spirit wolf with faint teal glow, snarling."
+  },
+  "m_avatar": {
+   "kind": "creature",
+   "prompt": "Avatar of the Deep: a huge armoured spirit warrior of teal light and dark stone, horned helm, glowing greatsword."
+  },
+  "m_warden": {
+   "kind": "creature",
+   "prompt": "Warden Beast: a six-limbed shaggy green guardian beast with a wooden mask face and many carved hands on its back."
+  },
+  "i_spear": {
+   "kind": "item",
+   "prompt": "A long straight spear with a steel leaf-shaped head and leather wrap, diagonal."
+  },
+  "i_glaive": {
+   "kind": "item",
+   "prompt": "A glaive polearm with a long curved single-edged steel blade on a dark wooden shaft, diagonal."
+  },
+  "i_knives": {
+   "kind": "item",
+   "prompt": "Three balanced steel throwing knives fanned out."
+  },
+  "i_hatchet": {
+   "kind": "item",
+   "prompt": "A small steel throwing hatchet with a short wooden handle, diagonal."
+  },
+  "i_javelin": {
+   "kind": "item",
+   "prompt": "A bundle of two slim steel-tipped javelins, diagonal."
+  },
+  "i_amulet": {
+   "kind": "item",
+   "prompt": "A round gold amulet with a large teal gem on a chain."
+  },
+  "i_key": {
+   "kind": "item",
+   "prompt": "A big ornate old iron and gold key with a small skull in the bow, diagonal."
+  },
+  "i_rune": {
+   "kind": "item",
+   "prompt": "A flat round dark stone tablet with a carved glowing golden sunburst spiral in the middle."
+  },
+  "f_altar_kharos": {
+   "kind": "altar",
+   "prompt": "Altar of a war god: blood-red stone block with crossed axes and a howling red wolf skull on top."
+  },
+  "f_altar_lumenna": {
+   "kind": "altar",
+   "prompt": "Altar of a candle goddess: white and gold marble altar covered with many lit candles, warm glow."
+  },
+  "f_altar_nyxoth": {
+   "kind": "altar",
+   "prompt": "Altar of a hollow dark choir: black stone altar with three open singing stone mouths, violet glow."
+  },
+  "f_altar_zimbel": {
+   "kind": "altar",
+   "prompt": "Altar of a fool god of luck: gilded altar with giant dice and a golden jester mask, green gems."
+  },
+  "f_altar_vesk": {
+   "kind": "altar",
+   "prompt": "Altar of a god of assassins: narrow dark grey slate altar, a single silver dagger stuck upright in it, thin mist."
+  },
+  "f_altar_orumai": {
+   "kind": "altar",
+   "prompt": "Altar of a god of many hands: wooden and green stone altar held up by many carved hands, animal totems."
+  },
+  "f_altar_ashael": {
+   "kind": "altar",
+   "prompt": "Altar of twin fire and ice: altar split in two halves, left half burning orange flame, right half blue ice crystals."
+  },
+  "f_altar_brannoc": {
+   "kind": "altar",
+   "prompt": "Altar of an unmoving stone god: massive grey boulder altar with a huge iron shield mounted on it."
+  },
+  "f_altar_isfara": {
+   "kind": "altar",
+   "prompt": "Altar of an archer goddess: slim sky-blue stone altar with a silver bow and one open eye symbol."
+  },
+  "f_altar_quillith": {
+   "kind": "altar",
+   "prompt": "Altar of a god of mutation: twisted fleshy pink and teal altar with mismatched horns, eyes and wings growing on it."
+  }
+ }
+}
