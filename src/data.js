@@ -229,6 +229,12 @@
     { id: 'forge', name: 'The Emberforge', levels: [7, 8], gens: ['mixed', 'cave', 'halls'], liquid: 'lava', wall: 'rock', floor: 'plate', pal: { wall: [94, 58, 48], top: [56, 34, 30], floor: [118, 100, 92], accent: [230, 120, 50] }, light: '255,180,120', deco: ['ember', 'crack', 'pebble'] },
     { id: 'palace', name: 'The Obsidian Palace', levels: [9, 10], gens: ['halls', 'rooms'], liquid: 'lava', wall: 'block', floor: 'tile', pal: { wall: [72, 56, 96], top: [40, 30, 56], floor: [112, 102, 126], accent: [190, 90, 200] }, light: '220,180,255', deco: ['bones', 'rune', 'crack'] },
   ];
-  DC.themeFor = depth => DC.THEMES.find(t => t.levels.includes(depth));
-  DC.MAX_DEPTH = 10;
+  // A place is one floor of one branch, written 'branch:floor'. danger is what sets monsters and loot there.
+  DC.PLACES = { main: { name: 'the dungeon', floors: 10, theme: n => DC.THEMES.find(t => t.levels?.includes(n)), danger: (plan, n) => n } };
+  DC.splitPlace = place => { const [branch, n] = place.split(':'); return [branch, +n]; };
+  DC.themeFor = place => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].theme(n); };
+  DC.dangerOf = (plan, place) => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].danger(plan, n); };
+  DC.isThrone = place => place === 'main:10';
+  DC.dangerCap = place => 10; // out-of-depth monsters go no deeper than this. Never raise it for floors 1-10.
+  DC.placeName = place => { const [b, n] = DC.splitPlace(place); return b === 'main' ? `floor ${n}` : `floor ${n} of ${DC.PLACES[b].name}`; };
 })();

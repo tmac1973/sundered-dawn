@@ -8,7 +8,7 @@ const DC = globalThis.DC, { Game, T, idx, W, H } = DC;
 function arena(opts = {}) {
   const g = new Game({ seed: 5, ...opts }), l = g.lv;
   l.t = l.t.map((_, i) => (DC.inside(i % W, (i / W) | 0) ? T.FLOOR : T.WALL));
-  l.mons = []; l.items = []; l.clouds = []; l.up = l.down = -1; g.floods = {};
+  l.mons = []; l.items = []; l.clouds = []; l.exits = []; g.floods = {};
   g.p.x = 30; g.p.y = 20; g.p.hp = g.maxHp(); g.look();
   return g;
 }
@@ -30,7 +30,7 @@ test('every race and background starts alive, armed as promised, and has art', (
 test('a seed gives the same stocked dungeon however you got there', () => {
   const a = new Game({ seed: 11 }), b = new Game({ seed: 11, race: 'elf', bg: 'rogue' });
   for (let i = 0; i < 40; i++) a.rng.next();
-  const shape = g => JSON.stringify([g.stock(4).mons.map(m => [m.k, m.x, m.y]), g.stock(5).items.map(o => [o.x, o.y, o.item.k, o.item.plus])]);
+  const shape = g => JSON.stringify([g.stock('main:4').mons.map(m => [m.k, m.x, m.y]), g.stock('main:5').items.map(o => [o.x, o.y, o.item.k, o.item.plus])]);
   assert.equal(shape(a), shape(b));
 });
 
@@ -40,6 +40,11 @@ test('save and load round-trips and plays on identically', () => {
   const b = Game.load(a.save());
   for (const g of [a, b]) for (let i = 0; i < 30; i++) { g.fx = []; if (g.explore() !== 'moved') g.autofight(); }
   assert.equal(a.save(), b.save());
+});
+
+test('a save from before places is refused with OldSave', () => {
+  const o = JSON.parse(new Game({ seed: 2 }).save()); o.v = 1;
+  assert.throws(() => Game.load(JSON.stringify(o)), DC.OldSave);
 });
 
 test('killing gives experience, and armour lowers damage taken', () => {
@@ -99,7 +104,7 @@ test('resistance halves, immunity stops, weakness adds', () => {
 });
 
 test('the Orb refuses you until the Lich King is dead for good', () => {
-  const g = arena(); g.depth = 10; g.levels[10] = g.levels[1];
+  const g = arena(); g.levels['main:10'] = g.lv; g.place = 'main:10';
   const lich = add(g, 'lich', 33, 20); add(g, 'phylactery', 40, 25);
   g.dropAt(30, 20, g.makeItem('orb')); g.pickup(); assert.equal(g.over, null);
   g.hurt(lich, 9999, 'phys', g.p);
@@ -118,15 +123,15 @@ test('a grave-circle can be walked out of, and hurts if you stay', () => {
 });
 
 test('taking the stairs down and up returns you to the same floor', () => {
-  const g = new Game({ seed: 4 }), l = g.lv; g.p.x = l.down % W; g.p.y = (l.down / W) | 0;
-  assert.ok(g.stairs('down')); assert.equal(g.depth, 2); assert.ok(g.stairs('up')); assert.equal(g.lv, l); assert.equal(idx(g.p.x, g.p.y), l.down);
+  const g = new Game({ seed: 4 }), l = g.lv, down = g.exit('down').at; g.p.x = down % W; g.p.y = (down / W) | 0;
+  assert.ok(g.stairs('down')); assert.equal(g.depth, 2); assert.ok(g.stairs('up')); assert.equal(g.lv, l); assert.equal(idx(g.p.x, g.p.y), down);
 });
 
 test('whole games run to an end without breaking the rules of the world', () => {
   let i = 0;
   for (const race of Object.keys(DC.RACES)) {
     const g = play({ race, bg: Object.keys(DC.BACKGROUNDS)[i++], seed: 500 + i });
-    assert.ok(g.over, `${race} got stuck on floor ${g.depth}`);
+    assert.ok(g.over, `${race} got stuck on ${g.place}`);
     for (const l of Object.values(g.levels)) { const at = l.mons.map(m => idx(m.x, m.y)); assert.equal(new Set(at).size, at.length, 'two monsters share a tile'); for (const m of l.mons) assert.ok(DC.walkable(l.t[idx(m.x, m.y)], true), `${m.k} in a wall`); }
     assert.ok(g.p.inv.length <= DC.BAG && g.p.hp <= g.maxHp() && g.p.mp <= g.maxMp());
   }

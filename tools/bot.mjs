@@ -1,8 +1,6 @@
 // A competent but unimaginative player, for balance runs and for shaking out crashes.
 // Usage: node tools/bot.mjs [games per combo]
-import '../src/data.js';
-import '../src/dungeon.js';
-import '../src/game.js';
+import './load.mjs';
 const DC = globalThis.DC, { cheb, idx } = DC;
 if (process.env.TUNE) DC.TUNE = JSON.parse(process.env.TUNE); // e.g. TUNE='{"hp":0.06}'
 
@@ -69,7 +67,7 @@ export function botTurn(g) {
   if (r === 'moved') return;
   if (r === 'done') {
     const l = g.lv;
-    if (l.down >= 0) { if (idx(p.x, p.y) === l.down) return g.stairs('down'); if (g.travel(l.down % DC.W, (l.down / DC.W) | 0)) return; }
+    const down = g.exit('down')?.at; if (down != null) { if (idx(p.x, p.y) === down) return g.stairs('down'); if (g.travel(down % DC.W, (down / DC.W) | 0)) return; }
     const orb = l.items.find(o => o.item.k === 'orb');
     if (orb && Math.max(Math.abs(p.x - orb.x), Math.abs(p.y - orb.y)) > 2 && g.travel(orb.x, orb.y + 2)) return;
     const inert = l.mons.find(m => g.def(m).inert); // last floor: break phylacteries
@@ -85,18 +83,45 @@ export function play(opts, maxSteps = 14000) {
   return g;
 }
 
-if (process.argv[1]?.endsWith('bot.mjs')) {
-  const N = +process.argv[2] || 4, by = { race: {}, bg: {} }, deaths = {}, causes = {}, lv = {};
-  let tot = 0, wins = 0, stuck = 0;
-  for (const race of Object.keys(DC.RACES)) for (const bg of Object.keys(DC.BACKGROUNDS)) for (let s = 0; s < N; s++) {
-    const g = play({ race, bg, seed: 1000 + s * 77 + tot }); tot++;
-    const win = g.over?.win; if (win) wins++; if (!g.over) { stuck++; console.log('STUCK', race, bg, g.seed, 'depth', g.depth, 'turn', g.turn); }
-    if (g.over && !win) { deaths[g.depth] = (deaths[g.depth] || 0) + 1; causes[g.over.cause] = (causes[g.over.cause] || 0) + 1; }
-    (lv[g.depth] ??= []).push(g.p.lvl);
-    for (const [k, v] of [['race', race], ['bg', bg]]) { const o = (by[k][v] ??= { depth: 0, wins: 0, n: 0 }); o.depth += g.depth; o.n++; if (win) o.wins++; }
-  }
-  console.log({ tot, wins, stuck, deaths });
-  for (const k of ['race', 'bg']) console.log(Object.entries(by[k]).map(([n, o]) => `${n}: ${(o.depth / o.n).toFixed(1)} (${o.wins}w)`).join('  '));
-  console.log('avg level at end by depth', Object.entries(lv).map(([d, a]) => `${d}:${(a.reduce((x, y) => x + y) / a.length).toFixed(1)}`).join(' '));
-  console.log(Object.entries(causes).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([c, n]) => `${n} ${c}`).join('; '));
+// The original ten backgrounds, fixed so that later content does not change the comparison.
+const CORE_BG = ['fighter', 'reaver', 'acolyte', 'rogue', 'ranger', 'monk', 'pyromancer', 'cryomancer', 'necromancer', 'arcanist'];
+const CORE_RACE = ['human', 'dwarf', 'elf', 'minotaur', 'mycon', 'ratkin', 'revenant', 'drakeling'];
+
+export function coreJobs(n = 3) {
+  const jobs = []; let tot = 0;
+  for (const race of CORE_RACE) for (const bg of CORE_BG) for (let s = 0; s < n; s++) jobs.push({ race, bg, seed: 1000 + s * 77 + tot++ });
+  return jobs;
+}
+function runJob(job) {
+  const g = play(job);
+  return { ...job, stuck: !g.over, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead };
+}
+// Plays jobs on several cores. Results come back in job order, so runs are repeatable.
+export async function playAll(jobs) {
+  const { Worker } = await import('node:worker_threads'), os = await import('node:os');
+  const n = Math.max(1, Math.min(8, os.availableParallelism() >> 1)), out = new Array(jobs.length); let next = 0;
+  await Promise.all(Array.from({ length: n }, () => new Promise((ok, bad) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: 'bot' });
+    const feed = () => (next < jobs.length ? w.postMessage([next, jobs[next++]]) : (w.terminate(), ok()));
+    w.on('message', ([i, r]) => { out[i] = r; feed(); }); w.on('error', bad); feed();
+  })));
+  return out;
+}
+export function report(rs) {
+  const count = (key, list = rs) => Object.entries(list.reduce((o, r) => ((o[r[key]] = (o[r[key]] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]), dead = rs.filter(r => !r.win && !r.stuck);
+  console.log({ games: rs.length, wins: rs.filter(r => r.win).length, stuck: rs.filter(r => r.stuck).length, avgTurns: Math.round(rs.reduce((a, r) => a + r.turn, 0) / rs.length) });
+  for (const r of rs.filter(r => r.stuck)) console.log('STUCK', r.race, r.bg, r.seed, r.place, 'turn', r.turn);
+  console.log('deaths by place:', count('place', dead).map(([k, n]) => `${k} ${n}`).join(', '));
+  for (const k of ['race', 'bg']) console.log(Object.entries(Object.groupBy(rs, r => r[k])).map(([n, a]) => `${n} ${(a.reduce((x, r) => x + r.deepest, 0) / a.length).toFixed(1)} (${a.filter(r => r.win).length}w)`).join('  '));
+  console.log(count('cause', dead).slice(0, 14).map(([c, n]) => `${n} ${c}`).join('; '));
+}
+
+const { isMainThread, parentPort, workerData } = await import('node:worker_threads');
+if (!isMainThread && workerData === 'bot') parentPort.on('message', ([i, job]) => { try { parentPort.postMessage([i, runJob(job)]); } catch (e) { e.message += ` in ${JSON.stringify(job)}`; throw e; } });
+else if (process.argv[1]?.endsWith('bot.mjs')) {
+  const check = process.argv.includes('--check'), n = +process.argv.slice(2).find(a => /^\d+$/.test(a)) || 3;
+  const rs = await playAll(coreJobs(n)); report(rs);
+  const pct = f => (100 * rs.filter(f).length) / rs.length, deep = pct(r => r.deepest >= 10), lich = pct(r => r.lich);
+  console.log(`reached floor 10: ${deep.toFixed(1)}% (goal 40-55)   killed Vorthas: ${lich.toFixed(1)}% (goal 3-10)`);
+  if (check && (deep < 40 || deep > 55 || lich < 3 || lich > 10 || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
 }

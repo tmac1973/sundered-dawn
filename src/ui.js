@@ -52,10 +52,11 @@
   function title() {
     stop(); close(); ui.g = null; show('#title');
     const saved = store.get('save', null), scores = store.get('scores', []);
-    let info = null; try { const s = saved && JSON.parse(saved); info = s && `${s.p.name}, level ${s.p.lvl} ${DC.RACES[s.p.race].name} ${DC.BACKGROUNDS[s.p.bg].name}, floor ${s.depth}`; } catch { store.del('save'); }
+    let info = null, old = false; try { const s = saved && JSON.parse(saved); old = s && s.v !== 2; if (s && !old) info = `${s.p.name}, level ${s.p.lvl} ${DC.RACES[s.p.race].name} ${DC.BACKGROUNDS[s.p.bg].name}, ${DC.placeName(s.place)}`; } catch { store.del('save'); }
     fill($('#title'), h('div', { class: 'hero' }, icon('m_boss', '', 'bossart'), h('div', {}, h('h1', {}, 'Sundered Dawn'), h('p', { class: 'sub' }, 'Ten floors down, a dead king sits beside a stolen sunrise.'),
+      old && h('p', { class: 'bad' }, 'Your save is from an older version of the dungeon and cannot continue. ', h('button', { onclick: () => { store.del('save'); title(); } }, 'Delete the old save')),
       h('nav', {}, info && h('button', { class: 'big', onclick: () => resume(saved) }, 'Continue', h('small', {}, info)), h('button', { class: 'big', onclick: creation }, 'New game'), h('button', { class: 'big', onclick: help }, 'How to play')))),
-      scores.length ? h('div', { class: 'scores' }, h('h3', {}, 'Hall of the Fallen'), h('table', {}, scores.slice(0, 8).map((s, i) => h('tr', { class: s.win ? 'won' : '' }, h('td', {}, i + 1), h('td', {}, s.score), h('td', {}, `${s.name}, level ${s.lvl} ${s.who}`), h('td', {}, `${s.cause}${s.win ? '' : `, floor ${s.depth}`}`))))) : h('div'));
+      scores.length ? h('div', { class: 'scores' }, h('h3', {}, 'Hall of the Fallen'), h('table', {}, scores.slice(0, 8).map((s, i) => h('tr', { class: s.win ? 'won' : '' }, h('td', {}, i + 1), h('td', {}, s.score), h('td', {}, `${s.name}, level ${s.lvl} ${s.who}`), h('td', {}, `${s.cause}${s.win ? '' : `, ${s.where || `floor ${s.depth}`}`}`))))) : h('div'));
   }
   const choice = { race: store.get('race', 'human'), bg: store.get('bg', 'fighter'), name: '' };
   function creation() {
@@ -82,7 +83,7 @@
     begin(new DC.Game({ seed, race: choice.race, bg: choice.bg, name: choice.name.trim() || 'Nameless' }));
     if (!store.get('helped', false)) { store.set('helped', true); help(); }
   }
-  function resume(json) { try { begin(DC.Game.load(json)); } catch (e) { console.error(e); store.del('save'); title(); } }
+  function resume(json) { try { begin(DC.Game.load(json)); } catch (e) { console.error(e); if (!(e instanceof DC.OldSave)) store.del('save'); title(); } }
   function begin(g) { stop(); close(); ui.ended = false; ui.target = null; ui.g = g; ui.logged = Math.max(0, g.log.length - 8); fill($('#log')); view.reset(); show('#play'); refresh(); }
   function save() { const g = ui.g; if (g && !g.over) store.set('save', g.save()); }
 
@@ -105,7 +106,7 @@
       p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : '');
     fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), title: describeMon(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
     const boss = foes.find(m => g.def(m).unique); $('#boss').hidden = !boss; if (boss) fill($('#boss'), h('span', {}, g.def(boss).name), h('div', {}, h('i', { style: `width:${(boss.hp / boss.max) * 100}%` })));
-    $('#place').textContent = `${DC.themeFor(g.depth).name}, floor ${g.depth} of ${DC.MAX_DEPTH}`;
+    $('#place').textContent = `${DC.themeFor(g.place).name}, ${DC.placeName(g.place)}`;
     const log = $('#log'), fresh = g.log.slice(Math.min(ui.logged, g.log.length)), cues = new Set(fresh.map(m => m.cls));
     for (const m of fresh) log.append(h('p', { class: 'm-' + (m.cls || 'plain') }, m.txt));
     ui.logged = g.log.length; if (g.log.length >= 300) { g.log.splice(0, 150); ui.logged = g.log.length; }
@@ -182,13 +183,13 @@
   function mute() { snd.on = !snd.on; store.set('sound', snd.on); }
   function ending() {
     const g = ui.g, p = g.p, win = g.over.win; ui.ended = true; stop(); store.del('save');
-    const rec = { score: g.score(), name: p.name, lvl: p.lvl, who: `${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`, cause: g.over.cause, depth: g.depth, win };
+    const rec = { score: g.score(), name: p.name, lvl: p.lvl, who: `${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`, cause: g.over.cause, depth: g.depth, where: DC.placeName(g.place), win };
     store.set('scores', [...store.get('scores', []), rec].sort((a, b) => b.score - a.score).slice(0, 20));
     if (win) snd.cue('art'); else [220, 185, 147, 98].forEach((n, i) => snd.play(n, 0.5, 'sawtooth', 0.05, 0.9, i * 0.22));
     const kills = Object.entries(g.killed).sort((a, b) => b[1] - a[1]).slice(0, 10), top = Object.entries(p.skills).filter(s => s[1]).sort((a, b) => b[1] - a[1]).slice(0, 5), unk = p.inv.filter(i => i.k === 'p_heal').reduce((a, i) => a + i.n, 0);
     setTimeout(() => {
       if (ui.g !== g) return;
-      const m = open(win ? 'The dawn is yours' : 'You have died', h('div', { class: 'end' }, h('div', { class: 'endpic' }, win ? icon('i_orb', '', 'portrait') : icon(DC.RACES[p.race].spr, 'grayscale(1)', 'portrait')), h('p', { class: win ? 'good' : 'bad' }, `${p.name} the ${rec.who} ${win ? 'claimed the Orb of Sundered Dawn' : g.over.cause} on floor ${g.depth}, turn ${g.turn}.`), h('p', { class: 'score' }, `Score ${rec.score}`),
+      const m = open(win ? 'The dawn is yours' : 'You have died', h('div', { class: 'end' }, h('div', { class: 'endpic' }, win ? icon('i_orb', '', 'portrait') : icon(DC.RACES[p.race].spr, 'grayscale(1)', 'portrait')), h('p', { class: win ? 'good' : 'bad' }, `${p.name} the ${rec.who} ${win ? 'claimed the Orb of Sundered Dawn' : g.over.cause} on ${DC.placeName(g.place)}, turn ${g.turn}.`), h('p', { class: 'score' }, `Score ${rec.score}`),
         h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', {}, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `Seed ${g.seed}`),
         h('div', { class: 'row' }, h('button', { onclick: () => { ui.ended = false; title(); } }, 'Title'), h('button', { class: 'go', onclick: () => { ui.ended = false; creation(); } }, 'Try again'))));
       m.dismiss = false; m.el.querySelector('.x').remove();
@@ -203,13 +204,13 @@
   // Repeats step() until it returns false or something interrupts.
   function run(step) {
     stop(); const g = ui.g; g.interrupt = false; let n = 0;
-    const go = () => { ui.auto = null; if (ui.g !== g || g.over) return; const d = g.depth, more = step(n++); after(); if (more && !g.interrupt && !g.over && g.depth === d && n < 500) ui.auto = setTimeout(go, 38); };
+    const go = () => { ui.auto = null; if (ui.g !== g || g.over) return; const d = g.place, more = step(n++); after(); if (more && !g.interrupt && !g.over && g.place === d && n < 500) ui.auto = setTimeout(go, 38); };
     go();
   }
-  const explore = () => run(() => { const g = ui.g, r = g.explore(); if (r === 'done') g.say(g.lv.down >= 0 && g.lv.seen[g.lv.down] ? 'Nothing left to explore. Press > for the stairs.' : g.depth === DC.MAX_DEPTH ? 'Nothing left to explore but the throne.' : 'Nothing left to explore here.', 'dim'); return r === 'moved'; });
+  const explore = () => run(() => { const g = ui.g, r = g.explore(); if (r === 'done') g.say(g.lv.seen[g.exit('down')?.at] ? 'Nothing left to explore. Press > for the stairs.' : DC.isThrone(g.place) ? 'Nothing left to explore but the throne.' : 'Nothing left to explore here.', 'dim'); return r === 'moved'; });
   const walkTo = (x, y) => run(() => ui.g.travel(x, y) && !(ui.g.p.x === x && ui.g.p.y === y));
   function goStairs(dir) {
-    const g = ui.g, s = g.lv[dir]; if (s < 0) return g.say('There is nothing below this. Only the throne.', 'dim');
+    const g = ui.g, s = g.exit(dir)?.at; if (s == null) return g.say('There is nothing below this. Only the throne.', 'dim');
     if (idx(g.p.x, g.p.y) === s) { g.stairs(dir); view.cam = null; return; }
     if (!g.lv.seen[s]) return g.say(`You have not found the stairs ${dir} yet.`, 'dim');
     if (g.threats().length) return g.say('Not with enemies in view.', 'warn');
@@ -292,7 +293,7 @@
     if (ui.auto) return stop();
     const m = g.vis[idx(x, y)] && g.monAt(x, y), d = cheb(g.p, { x, y });
     if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1) g.fire(x, y); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
-    if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); if (idx(x, y) === g.lv.down) goStairs('down'); else if (idx(x, y) === g.lv.up && g.depth > 1) goStairs('up'); else g.wait(); return after(); }
+    if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); const e = g.exitHere(); if (e?.to) goStairs(e.dir); else g.wait(); return after(); }
     if (d === 1) { g.move(x - g.p.x, y - g.p.y); return after(); }
     if (g.threats().length) { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); return after(); }
     walkTo(x, y);

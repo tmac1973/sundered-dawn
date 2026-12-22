@@ -241,9 +241,9 @@
     return { rooms: lower, hall, phyl, orb: [cx, hall.y + 1], boss: [cx, hall.y + 3], startRoom: start };
   }
 
-  function tryGenerate(seed, depth) {
-    const R = new Rng(seed), theme = DC.themeFor(depth), t = new Array(W * H).fill(T.WALL);
-    let rooms = [], extra = {}, style = depth === DC.MAX_DEPTH ? 'throne' : R.pick(theme.gens);
+  function tryGenerate(seed, place, plan) {
+    const R = new Rng(seed), theme = DC.themeFor(place), throne = DC.isThrone(place), t = new Array(W * H).fill(T.WALL);
+    let rooms = [], extra = {}, style = throne ? 'throne' : R.pick(theme.gens);
     if (style === 'rooms') rooms = genRooms(t, R);
     else if (style === 'halls') rooms = genHalls(t, R);
     else if (style === 'cave') genCave(t, R);
@@ -265,7 +265,7 @@
     t[up] = T.UP;
     const d = flood(t, up % W, (up / W) | 0);
     let down = -1;
-    if (depth < DC.MAX_DEPTH) {
+    if (!throne) {
       const far = Math.max(...roomy.map(i => d[i]));
       if (!(far >= 25)) return null;
       down = R.pick(roomy.filter(i => i !== up && d[i] >= far * 0.75));
@@ -275,15 +275,19 @@
       if (d[idx(x, y)] < 15 || extra.phyl.some(([a, b]) => d[idx(a, b)] < 5)) return null;
     }
     if (t.some((v, i) => walkable(v) && d[i] < 0)) return null;
-    return { depth, theme: theme.id, style, seed, t, rooms, up, down, dist: d, extra };
+    const [branch, n] = DC.splitPlace(place), exits = [{ at: up, dir: 'up', to: n > 1 ? `${branch}:${n - 1}` : null }];
+    if (down >= 0) exits.push({ at: down, dir: 'down', to: `${branch}:${n + 1}` });
+    return { place, theme: theme.id, style, seed, t, rooms, exits, dist: d, extra };
   }
 
-  function generate(gameSeed, depth) {
+  // Main floors keep the bare number in their seed, so old seeds still give the same dungeon.
+  const seedKey = place => (place.startsWith('main:') ? +place.slice(5) : place);
+  function generate(gameSeed, place, plan) {
     for (let n = 0; n < 200; n++) {
-      const l = tryGenerate(hashSeed(gameSeed, depth, n), depth);
+      const l = tryGenerate(hashSeed(gameSeed, seedKey(place), n), place, plan);
       if (l) return l;
     }
-    throw new Error(`Could not generate level ${depth} for seed ${gameSeed}`);
+    throw new Error(`Could not generate ${place} for seed ${gameSeed}`);
   }
 
   // Shadowcasting field of view; returns a Uint8Array of visible tiles.
@@ -329,5 +333,5 @@
     return trace(0);
   }
 
-  Object.assign(DC, { Rng, hashSeed, T, W, H, DIRS, walkable, opaque, isDeep, idx, inside, flood, generate, fov, line });
+  Object.assign(DC, { Rng, hashSeed, T, W, H, DIRS, walkable, opaque, isDeep, idx, inside, flood, generate, seedKey, fov, line });
 })();

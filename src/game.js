@@ -11,11 +11,13 @@
   const xpFor = lvl => Math.round(14 * (lvl - 1) ** 2.3); // total XP needed to be this level
   // Deeper monsters outgrow their base numbers. These two lines are the difficulty dial; tools/bot.mjs measures it.
   const hpScale = d => 1.05 + d.hd * (DC.TUNE?.hp ?? 0.08), dmgScale = d => 1.05 + d.hd * (DC.TUNE?.dmg ?? 0.09);
+  const SAVE_VERSION = 2;
+  class OldSave extends Error {}
   const TRANSIENT = ['fx', 'vis', 'floods', 'rng'];
 
   class Game {
     constructor({ seed = (Math.random() * 1e9) | 0, race = 'human', bg = 'fighter', name = 'Nameless' } = {}) {
-      Object.assign(this, { v: 1, seed, turn: 0, time: 0, nextId: 1, depth: 1, levels: {}, log: [], over: null, kills: 0, killed: {}, telegraphs: [] });
+      Object.assign(this, { v: SAVE_VERSION, seed, turn: 0, time: 0, nextId: 1, place: null, levels: {}, log: [], over: null, kills: 0, killed: {}, telegraphs: [] });
       this.rng = new Rng(hashSeed(seed, 'play'));
       const S = new Rng(hashSeed(seed, 'setup'));
       const pots = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].cat === 'potion'), looks = S.shuffle([...DC.POTION_LOOKS]);
@@ -25,6 +27,8 @@
         this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
       this.uniques = {};
       for (const [k, m] of Object.entries(DC.MONSTERS)) if (m.unique && !m.boss) this.uniques[k] = S.int(...m.depth);
+
+      this.plan = { finale: 'floor10', branches: [], needs: 0, uniques: null }; // a game ends under the plan it began with
 
       const r = DC.RACES[race], b = DC.BACKGROUNDS[bg];
       const p = (this.p = {
@@ -42,21 +46,26 @@
       p.hp = this.maxHp(); p.mp = this.maxMp();
       this.transient();
       this.say(`Welcome, ${name} the ${r.name} ${b.name}. The Orb of Sundered Dawn lies ten floors down.`, 'good');
-      this.enter(1, 'down');
+      this.enter('main:1');
     }
     transient() { this.fx = []; this.floods = {}; this.vis ??= new Uint8Array(W * H); }
 
     // ---- saving ----
     save() { const o = { rs: this.rng.s }; for (const k of Object.keys(this)) if (!TRANSIENT.includes(k)) o[k] = this[k]; return JSON.stringify(o); }
     static load(json) {
-      const o = JSON.parse(json), g = Object.create(Game.prototype);
+      const o = JSON.parse(json);
+      if (o.v !== SAVE_VERSION) throw new OldSave(`Save version ${o.v}`);
+      const g = Object.create(Game.prototype);
       Object.assign(g, o); g.rng = new Rng(0); g.rng.s = o.rs; delete g.rs;
       g.transient(); g.look();
       return g;
     }
 
     // ---- helpers ----
-    get lv() { return this.levels[this.depth]; }
+    get lv() { return this.levels[this.place]; }
+    get depth() { return DC.dangerOf(this.plan, this.place); } // how dangerous it is here
+    exit(dir) { return this.lv.exits.find(e => e.dir === dir); }
+    exitHere() { const i = idx(this.p.x, this.p.y); return this.lv.exits.find(e => e.at === i); }
     say(txt, cls = '') { this.log.push({ txt, cls, turn: this.turn }); if (this.log.length > 400) this.log.splice(0, 100); }
     def(m) { return DC.MONSTERS[m.k]; }
     tile(x, y) { return this.lv.t[idx(x, y)]; }
@@ -213,19 +222,19 @@
     useUp(it) { if (--it.n <= 0) this.p.inv.splice(this.p.inv.indexOf(it), 1); }
 
     // ---- levels ----
-    enter(depth, dir) {
-      const old = this.lv, p = this.p, followers = [];
+    enter(place) {
+      const from = this.place, old = this.lv, p = this.p, followers = [];
       if (old) {
         for (const m of old.mons.slice()) if (m.ally ? cheb(m, p) <= 4 : cheb(m, p) === 1 && m.state === 'hunt' && !this.def(m).boss && !this.def(m).inert && !m.st.stun) { followers.push(m); old.mons.splice(old.mons.indexOf(m), 1); }
         old.left = this.turn;
       }
-      this.depth = depth; this.telegraphs = [];
-      if (!this.levels[depth]) {
-        this.levels[depth] = this.stock(depth);
-        this.say(`Floor ${depth}: ${DC.themeFor(depth).name}.`, 'depth');
-        if (depth === DC.MAX_DEPTH) this.say('A cold voice: "Ten floors to bring me one more servant. How generous."', 'boss');
+      this.place = place; this.telegraphs = [];
+      if (!this.levels[place]) {
+        this.levels[place] = this.stock(place);
+        this.say(`${cap(DC.placeName(place))}: ${DC.themeFor(place).name}.`, 'depth');
+        if (DC.isThrone(place)) this.say('A cold voice: "Ten floors to bring me one more servant. How generous."', 'boss');
       }
-      const at = dir === 'down' ? this.lv.up : this.lv.down;
+      const { at } = this.lv.exits.find(e => e.to === from) || this.exit('up');
       p.x = at % W; p.y = (at / W) | 0;
       const blocker = this.monAt(p.x, p.y);
       if (blocker) this.shove(blocker);
@@ -250,37 +259,38 @@
       const hp = Math.round(d.hp * hpScale(d));
       return { id: this.nextId++, k, x, y, hp, max: hp, state: 'sleep', energy: 0, st: {}, ...extra };
     }
-    pickMon(R, depth) {
-      const d = R.chance(0.07) ? Math.min(10, depth + 1) : depth;
+    pickMon(R, place) {
+      const depth = DC.dangerOf(this.plan, place), d = R.chance(0.07) ? Math.min(DC.dangerCap(place), depth + 1) : depth;
       const keys = Object.keys(DC.MONSTERS).filter(k => { const m = DC.MONSTERS[k]; return m.freq && !m.unique && m.depth[0] <= d && m.depth[1] >= d; });
       return R.weighted(keys, k => DC.MONSTERS[k].freq);
     }
-    stock(depth) {
-      const g = DC.generate(this.seed, depth), R = new Rng(hashSeed(this.seed, 'stock', depth));
-      const l = { depth, theme: g.theme, seed: g.seed, t: g.t, up: g.up, down: g.down, seen: new Array(W * H).fill(0), mons: [], items: [], clouds: [], corpses: [], altars: {}, style: g.style };
+    stock(place) {
+      const depth = DC.dangerOf(this.plan, place), throne = DC.isThrone(place);
+      const g = DC.generate(this.seed, place, this.plan), R = new Rng(hashSeed(this.seed, 'stock', DC.seedKey(place)));
+      const l = { place, theme: g.theme, seed: g.seed, t: g.t, exits: g.exits, seen: new Array(W * H).fill(0), mons: [], items: [], clouds: [], corpses: [], altars: {}, style: g.style };
       const free = [];
       g.t.forEach((v, i) => { if ((v === T.FLOOR || v === T.SHALLOW) && g.dist[i] > 1) free.push(i); });
       R.shuffle(free);
-      const taken = new Set([g.up, g.down]);
+      const taken = new Set(g.exits.map(e => e.at));
       if (g.extra.orb) for (const c of [g.extra.orb, g.extra.boss, ...g.extra.phyl]) taken.add(idx(...c));
       const spot = (min = 0) => { const i = free.findIndex(c => g.dist[c] >= min && !taken.has(c)); const c = free.splice(Math.max(0, i), 1)[0]; taken.add(c); return c; };
       const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra); l.mons.push(m); taken.add(c); return m; };
       const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
 
-      const count = depth === DC.MAX_DEPTH ? 9 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
+      const count = throne ? 9 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
       for (let n = 0; n < count;) {
-        const k = this.pickMon(R, depth), c = spot(10), state = R.chance(0.65) ? 'sleep' : 'wander';
+        const k = this.pickMon(R, place), c = spot(10), state = R.chance(0.65) ? 'sleep' : 'wander';
         put(k, c, { state }); n++;
         for (let j = 1; j < R.int(1, DC.MONSTERS[k].group || 1); j++, n++) put(k, near(c), { state });
       }
-      for (const [k, d] of Object.entries(this.uniques)) if (d === depth) {
+      for (const [k, d] of Object.entries(this.uniques)) if (place === `main:${d}`) {
         const c = spot(14), m = put(k, c); m.loot = true;
         for (let j = 0; j < DC.MONSTERS[k].escorts; j++) put(DC.MONSTERS[k].escort, near(c));
       }
       if (g.extra.orb) {
         l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') });
         put('lich', idx(...g.extra.boss)).home = [...g.extra.boss];
-        for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, depth), near(idx(...c))); }
+        for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, place), near(idx(...c))); }
       }
       const drop = item => { const c = spot(); l.items.push({ x: c % W, y: (c / W) | 0, item }); };
       drop(this.makeItem('p_heal'));
@@ -293,7 +303,7 @@
         const c = open(); if (c < 0) break;
         if (depth >= 3 && R.chance(0.22)) put('mimic', c, { hidden: true, loot: true }); else { g.t[c] = T.CHEST; taken.add(c); }
       }
-      if (depth === 2 || (depth < 10 && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
+      if (depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
       return l;
     }
     look() {
@@ -337,7 +347,7 @@
     die(cause) {
       if (this.over) return;
       this.p.hp = 0; this.over = { win: false, cause };
-      this.say(`You die... ${cause} on floor ${this.depth}.`, 'bad');
+      this.say(`You die... ${cause} on ${DC.placeName(this.place)}.`, 'bad');
     }
     slay(m, src) {
       const d = this.def(m), l = this.lv;
@@ -766,13 +776,9 @@
       this.say('No open door beside you.', 'dim'); return false;
     }
     stairs(dir) {
-      const here = idx(this.p.x, this.p.y);
-      if (dir === 'down' && here === this.lv.down) { this.enter(this.depth + 1, 'down'); return true; }
-      if (dir === 'up' && here === this.lv.up) {
-        if (this.depth === 1) { this.say('The way out is sealed. Only the Orb will open it.', 'warn'); return false; }
-        this.enter(this.depth - 1, 'up'); return true;
-      }
-      return false;
+      const e = this.exitHere(); if (e?.dir !== dir) return false;
+      if (!e.to) { this.say('The way out is sealed. Only the Orb will open it.', 'warn'); return false; }
+      this.enter(e.to); return true;
     }
     wait() { this.spend(100); return true; }
     rest(max = 250) {
@@ -892,7 +898,7 @@
       l.age = (l.age || 0) + 1;
       if (R.chance(l.age < 3000 ? 0.0025 : 0.0008) && l.mons.filter(m => !m.ally).length < 22) {
         const c = R.int(0, W * H - 1), x = c % W, y = (c / W) | 0;
-        if (l.t[c] === T.FLOOR && !this.vis[c] && !this.monAt(x, y) && cheb({ x, y }, p) > 12) { const m = this.makeMon(this.pickMon(R, this.depth), x, y, { state: 'hunt', stray: true }); m.tx = p.x; m.ty = p.y; l.mons.push(m); }
+        if (l.t[c] === T.FLOOR && !this.vis[c] && !this.monAt(x, y) && cheb({ x, y }, p) > 12) { const m = this.makeMon(this.pickMon(R, this.place), x, y, { state: 'hunt', stray: true }); m.tx = p.x; m.ty = p.y; l.mons.push(m); }
       }
     }
 
@@ -1027,5 +1033,5 @@
     }
     score() { return Math.round(this.p.gold + this.p.xp + this.depth * 250 + (this.over?.win ? 10000 + Math.max(0, 15000 - this.turn) / 5 : 0)); }
   }
-  Object.assign(DC, { Game, xpFor, cheb, cap, EL_COLOR, VIEW, BAG });
+  Object.assign(DC, { Game, OldSave, xpFor, cheb, cap, EL_COLOR, VIEW, BAG });
 })();

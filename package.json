@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "sprites": "node tools/pack-sprites.mjs",
-    "balance": "node tools/bot.mjs 3"
+    "balance": "node tools/bot.mjs 3",
+    "balance:check": "node tools/bot.mjs 3 --check"
   }
 }

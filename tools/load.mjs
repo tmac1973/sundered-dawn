@@ -1,0 +1,4 @@
+// Loads the rules in the same order as index.html, for tests and tools.
+import '../src/data.js';
+import '../src/dungeon.js';
+import '../src/game.js';

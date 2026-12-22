@@ -1,26 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import '../src/data.js';
-import '../src/dungeon.js';
+import '../tools/load.mjs';
 const DC = globalThis.DC, { T, W, H } = DC;
 
 test('every floor of 60 seeds is connected, sealed and has far-apart stairs', () => {
-  for (let seed = 1; seed <= 60; seed++) for (let d = 1; d <= DC.MAX_DEPTH; d++) {
-    const l = DC.generate(seed, d), at = `seed ${seed} depth ${d}`;
-    const dist = DC.flood(l.t, l.up % W, (l.up / W) | 0);
+  for (let seed = 1; seed <= 60; seed++) for (let d = 1; d <= 10; d++) {
+    const l = DC.generate(seed, `main:${d}`), at = `seed ${seed} floor ${d}`;
+    const up = l.exits.find(e => e.dir === 'up').at, down = l.exits.find(e => e.dir === 'down')?.at;
+    const dist = DC.flood(l.t, up % W, (up / W) | 0);
     l.t.forEach((v, i) => {
       const x = i % W, y = (i / W) | 0;
       if (DC.walkable(v)) assert.ok(dist[i] >= 0, `${at}: unreachable tile ${x},${y}`);
       if (!DC.inside(x, y)) assert.equal(v, T.WALL, `${at}: open border`);
     });
-    if (d < DC.MAX_DEPTH) assert.ok(dist[l.down] >= 15, `${at}: stairs too close`);
-    else { assert.equal(l.down, -1); assert.ok(dist[DC.idx(...l.extra.orb)] >= 10, `${at}: orb`); }
+    if (d < 10) assert.ok(dist[down] >= 15, `${at}: stairs too close`);
+    else { assert.equal(down, undefined); assert.ok(dist[DC.idx(...l.extra.orb)] >= 10, `${at}: orb`); }
   }
 });
 
 test('same seed gives the same level, different seeds differ', () => {
-  assert.deepEqual(DC.generate(7, 3).t, DC.generate(7, 3).t);
-  assert.notDeepEqual(DC.generate(7, 3).t, DC.generate(8, 3).t);
+  assert.deepEqual(DC.generate(7, 'main:3').t, DC.generate(7, 'main:3').t);
+  assert.notDeepEqual(DC.generate(7, 'main:3').t, DC.generate(8, 'main:3').t);
 });
 
 test('walls block sight and open rooms do not', () => {
