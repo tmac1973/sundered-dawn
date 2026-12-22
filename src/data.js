@@ -176,10 +176,10 @@
   };
 
   DC.GODS = {
-    kharos: { name: 'Kharos, the Red Howl', tint: 'sepia(1) hue-rotate(310deg) saturate(3)', passive: 'Your weapon damage grows with piety.', power: 'Berserk', desc: 'Might and haste for 12 turns, and full stamina to use them.' },
-    lumenna: { name: 'Lumenna, the Candle Mother', tint: 'sepia(.6) saturate(1.8)', passive: 'Kills heal you.', power: 'Kindle', desc: 'Heals half your health, cures you, and sears undead in view.' },
-    nyxoth: { name: 'Nyx-Oth, the Hollow Choir', tint: 'sepia(1) hue-rotate(220deg) saturate(2)', passive: 'Kills restore mana.', power: 'Sing the Hollow', desc: 'Calls three wraiths to fight for you.' },
-    zimbel: { name: 'Zimbel, the Gilded Fool', tint: 'sepia(1) hue-rotate(60deg) saturate(2.5)', passive: 'Monsters drop far more treasure.', power: 'Roll the Bones', desc: 'Something wonderful happens. Usually.' },
+    kharos: { name: 'Kharos, the Red Howl', tint: 'sepia(1) hue-rotate(310deg) saturate(3)', suits: 'Anyone who fights with weapons or fists.', passive: 'Your weapon damage grows with piety, up to +20%.', power: 'Berserk', desc: 'Might (+50% weapon damage) and haste for 12 turns.' },
+    lumenna: { name: 'Lumenna, the Candle Mother', tint: 'sepia(.6) saturate(1.8)', suits: 'Front-line fighters, and anyone facing the undead.', passive: 'Kills heal you, more for tougher foes.', power: 'Kindle', desc: 'Heals half your health, cures you, and sears undead in view.' },
+    nyxoth: { name: 'Nyx-Oth, the Hollow Choir', tint: 'sepia(1) hue-rotate(220deg) saturate(2)', suits: 'Spellcasters, and anyone who fights alone.', passive: 'Kills restore mana.', power: 'Sing the Hollow', desc: 'Calls three wraiths to fight for you for 30 turns.' },
+    zimbel: { name: 'Zimbel, the Gilded Fool', tint: 'sepia(1) hue-rotate(60deg) saturate(2.5)', suits: 'Gamblers and treasure hunters.', passive: 'Monsters you kill drop treasure more than twice as often.', power: 'Roll the Bones', desc: 'Rolls a die: a full heal, might and haste, stunned enemies or a fine item. One roll in six confuses you instead.' },
   };
 
   // Resistances: 1 halves damage, 2 is immune, -1 takes half again.

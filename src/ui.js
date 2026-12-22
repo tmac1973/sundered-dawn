@@ -160,8 +160,18 @@
     open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res.join(', ')), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
       h('p', { class: 'god' }, god ? `${god.name}: ${god.passive} ${god.power}: ${god.desc} Piety ${Math.floor(p.piety)}.` : 'You follow no god. Altars can change that.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
   }
+  // Nothing is decided until the button is pressed, so reading an altar is free.
+  function altarWin() {
+    const g = ui.g, p = g.p, k = g.lv.altars[idx(p.x, p.y)], d = DC.GODS[k], mine = p.god === k, old = p.god && DC.GODS[p.god];
+    const can = !mine || (p.gold >= 40 && p.piety < 100), yes = () => { if (can) { close(); g.pray(); after(); } };
+    open(d.name, h('div', { class: 'altar' }, icon('f_altar', d.tint, 'portrait'), h('div', {},
+      h('p', {}, h('b', { class: 'gold' }, 'Always: '), d.passive), h('p', {}, h('b', { class: 'gold' }, `${d.power} (v, costs 25 piety): `), d.desc), h('p', {}, h('b', { class: 'gold' }, 'Good for: '), d.suits),
+      h('p', { class: 'dim' }, 'You start with 25 piety. Kills raise it, to 100 at most, and so does offering 40 gold at this god\'s altars.'),
+      mine ? h('p', { class: 'god' }, `You already follow this god. Piety ${Math.floor(p.piety)}, gold ${p.gold}.`) : old && h('p', { class: 'bad' }, `You would leave ${old.name} and lose your ${Math.floor(p.piety)} piety. ${old.passive} ${old.power}: ${old.desc}`),
+      h('div', { class: 'row' }, h('button', { class: 'go', disabled: !can, onclick: yes }, h('kbd', {}, 'y'), mine ? (p.piety >= 100 ? 'Piety is full' : p.gold < 40 ? 'Offering needs 40 gold' : 'Offer 40 gold (+15 piety)') : old ? 'Switch to this god' : 'Worship'), h('button', { onclick: close }, h('kbd', {}, 'n'), mine ? 'Leave' : 'Walk away')))), key => { if (key === 'y') yes(); else if (key === 'n') close(); });
+  }
   function help() {
-    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a / v', 'Racial ability / invoke your god'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p', 'Pray at an altar'], ['x', 'Look around'], ['+ / - / M', 'Zoom / mute'], ['Esc', 'Menu']];
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a / v', 'Racial ability / invoke your god'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
     open('How to play', h('div', {}, h('p', {}, 'Go down ten floors, kill the Lich King, and take the Orb. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
       h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
   }
@@ -186,6 +196,7 @@
   }
 
   // ---- acting ----
+  function zoom(px) { view.setZoom(px); store.set('zoom', view.zoom); view.hover = null; if (!ui.target) $('#tip').textContent = ''; }
   let saveT = 0;
   function after() { refresh(); clearTimeout(saveT); saveT = setTimeout(save, 400); }
   function stop() { clearTimeout(ui.auto); ui.auto = null; }
@@ -238,7 +249,7 @@
       case 'z': return spellWin();
       case 'a': { const a = DC.ABILITIES[DC.RACES[g.p.race].ability]; if (a.target && !g.p.cd) return aim(a.name, (x, y) => g.ability(x, y)); g.ability(); break; }
       case 'v': g.invoke(); break;
-      case 'p': g.pray(); break;
+      case 'p': if (g.tile(g.p.x, g.p.y) === T.ALTAR) return altarWin(); g.pray(); break;
       case 'r': case '5': g.rest(); break;
       case 's': case '.': g.wait(); break;
       case 'g': case ',': { const n = g.lv.items.length; g.pickup(true); if (g.lv.items.length < n) { if (!g.over) g.spend(100); } else g.say('There is nothing to pick up here.', 'dim'); break; }
@@ -251,8 +262,8 @@
       case 'x': return aim('', null, 0, true);
       case '?': return help();
       case 'M': mute(); g.say(`Sound ${snd.on ? 'on' : 'off'}.`, 'dim'); break;
-      case '+': case '=': view.zoom = Math.min(96, view.size() + 16); break;
-      case '-': view.zoom = Math.max(32, view.size() - 16); break;
+      case '+': case '=': zoom(view.size() + 8); break;
+      case '-': zoom(view.size() - 8); break;
       case 'Escape': return menu();
       default: return;
     }
@@ -281,7 +292,7 @@
     if (ui.auto) return stop();
     const m = g.vis[idx(x, y)] && g.monAt(x, y), d = cheb(g.p, { x, y });
     if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1) g.fire(x, y); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
-    if (d === 0) { if (idx(x, y) === g.lv.down) goStairs('down'); else if (idx(x, y) === g.lv.up && g.depth > 1) goStairs('up'); else g.wait(); return after(); }
+    if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); if (idx(x, y) === g.lv.down) goStairs('down'); else if (idx(x, y) === g.lv.up && g.depth > 1) goStairs('up'); else g.wait(); return after(); }
     if (d === 1) { g.move(x - g.p.x, y - g.p.y); return after(); }
     if (g.threats().length) { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); return after(); }
     walkTo(x, y);
@@ -290,9 +301,16 @@
   async function boot() {
     view = ui.view = new DC.View($('#map'), $('#mini'));
     try { await DC.loadSprites(); } catch (e) { $('#title').textContent = `Could not load the art (${e.message}). Run "npm run sprites" and reload.`; return; }
+    view.zoom = store.get('zoom', 0);
     addEventListener('keydown', onKey); addEventListener('pagehide', save);
     $('#map').addEventListener('click', click);
     $('#map').addEventListener('mousemove', e => { if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); if (ui.target) return setCursor(x, y); if (view.hover?.x === x && view.hover?.y === y) return; view.hover = { x, y }; $('#tip').textContent = describe(x, y); });
+    let wheel = 0;
+    $('#map').addEventListener('wheel', e => {
+      e.preventDefault(); if (!ui.g) return;
+      wheel -= e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 6 : 1); // trackpad pinches arrive as small ctrl+wheel steps
+      const px = Math.trunc(wheel / 12); if (px) { wheel -= px * 12; zoom(view.size() + Math.max(-12, Math.min(12, px))); }
+    }, { passive: false });
     $('#map').addEventListener('mouseleave', () => { view.hover = null; if (!ui.target) $('#tip').textContent = ''; });
     $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (ui.target) return endAim(false); if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); open('You see', h('p', {}, describe(x, y))); });
     $('#mini').addEventListener('click', e => { const g = ui.g, r = e.target.getBoundingClientRect(); if (g && !g.over && !g.threats().length) walkTo(Math.floor(((e.clientX - r.left) / r.width) * W), Math.floor(((e.clientY - r.top) / r.height) * DC.H)); });

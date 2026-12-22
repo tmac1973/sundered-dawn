@@ -749,7 +749,7 @@
       this.train('stealth', 0.02); this.train('dodging', 0.02);
       this.look(); this.pickup();
       if (this.over) return true;
-      if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'offer 40 gold' : 'worship'}.`, 'god');
+      if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'make an offering' : 'see what this god offers'}.`, 'god');
       if (t === T.DOWN) this.say('Stairs lead down (>).', 'dim');
       this.spend((DC.RACES[p.race].moveDelay || 100) * (t === T.SHALLOW ? 1.3 : 1));
       return true;

@@ -9,6 +9,11 @@
     constructor(cv, mini) { this.cv = cv; this.c = cv.getContext('2d'); this.mini = mini; this.zoom = 0; this.sets = {}; this.fx = []; this.pos = {}; this.cam = null; this.cursor = null; this.hover = null; this.shake = 0; }
     reset() { this.fx = []; this.pos = {}; this.cam = null; this.cursor = this.hover = null; }
     size() { const w = this.cv.clientWidth; return this.zoom || (w >= 1000 ? 64 : 48); }
+    // Whole pixels only, so tiles never show seams. The camera scales too, so the view does not jump.
+    setZoom(px) {
+      const old = this.size(), v = [this.cv.clientWidth, this.cv.clientHeight]; this.zoom = Math.round(Math.max(24, Math.min(128, px)));
+      if (this.cam) this.cam = this.cam.map((c, i) => ((c + v[i] / 2) * this.zoom) / old - v[i] / 2);
+    }
     set(g, theme) { const k = g.seed + theme.id; return (this.sets[k] ??= DC.makeTileset(theme, g.seed)); }
 
     // Pull effects out of the game and give them times.

@@ -84,6 +84,15 @@ test('a bolt always hits a sleeping target', () => {
   for (let s = 0; s < 60; s++) { const g = arena({ seed: s, bg: 'pyromancer' }), m = add(g, 'bat', 33, 20, { state: 'sleep' }); m.hp = m.max = 99; g.p.skills.spellcasting = 27; g.cast('flamedart', 33, 20); assert.ok(m.hp < 99, `seed ${s}`); }
 });
 
+test('worship, offerings and changing gods', () => {
+  const g = arena(), p = g.p, i = idx(30, 20); g.lv.t[i] = T.ALTAR; g.lv.altars[i] = 'nyxoth';
+  g.pray(); assert.equal(p.god, 'nyxoth'); assert.equal(p.piety, 25);
+  p.gold = 50; g.pray(); assert.equal(p.gold, 10); assert.equal(p.piety, 40);
+  assert.equal(g.pray(), false); assert.equal(p.gold, 10);
+  g.lv.altars[i] = 'zimbel'; g.pray(); assert.equal(p.god, 'zimbel'); assert.equal(p.piety, 25);
+  for (const d of Object.values(DC.GODS)) for (const k of ['name', 'suits', 'passive', 'power', 'desc']) assert.ok(d[k], k);
+});
+
 test('resistance halves, immunity stops, weakness adds', () => {
   const g = arena(), dmg = (k, el) => { const m = add(g, k, 33, 20); const n = g.hurt(m, 20, el, null); g.lv.mons = []; return n; };
   assert.equal(dmg('skeleton', 'cold'), 10); assert.equal(dmg('salamander', 'fire'), 0); assert.equal(dmg('salamander', 'cold'), 30);

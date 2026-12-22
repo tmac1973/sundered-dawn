@@ -56,6 +56,7 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
 .it { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 3px; padding: 4px 8px; min-height: 34px; } .grow { flex: 1; } .none { color: var(--dim); border: 1px dashed var(--line); } .art { color: #ffd75a; } .ego { color: #9fd0ff; }
 .inv { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .info { margin-top: 10px; padding: 10px; background: #0b0910; min-height: 130px; font-size: 13px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; } .sk b { width: 24px; color: var(--gold); } .foc { border-color: var(--good); } .offed { opacity: .45; }
+.altar { display: flex; gap: 18px; } .altar p { margin: 0 0 8px; } button:disabled { opacity: .5; cursor: default; }
 .keys td { padding: 2px 14px 2px 0; vertical-align: top; } .menu { display: grid; gap: 8px; } .danger { border-color: #7a2d2d; color: var(--bad); }
 .end { text-align: center; } .score { font: 30px Georgia, serif; color: var(--gold); margin: 6px; } .kills { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; } .end .row { justify-content: center; }
 
