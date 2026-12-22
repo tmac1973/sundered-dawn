@@ -204,6 +204,7 @@
     dressRooms(t, R, rooms.filter(r => !keep.has(idx(...centre(r)))), theme, keep);
     lakes(t, R, liquid, R.int(...(lay.lakes || [0, 3])), keep);
     doors(t, R, lay.doors ?? 0.55, keep);
+    if (plan?.uniques?.bride === place && !t.includes(T.WATER)) return null; // she needs somewhere to wait
 
     const floors = [];
     t.forEach((v, i) => { if (v === T.FLOOR) floors.push(i); });

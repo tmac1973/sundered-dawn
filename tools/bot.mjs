@@ -16,6 +16,39 @@ const value = (g, it) => {
   return d.ac + it.plus + props - (d.enc || 0) * (heavy ? 2.5 : 0.4);
 };
 
+const memory = new WeakMap();
+// Handles a named monster that is far too strong. It walks around the monster to the stairs or to unknown
+// ground, and backs away if the monster is close. Returns true if it used the turn.
+function avoidHorror(g) {
+  const p = g.p, l = g.lv, W = DC.W, memo = memory.get(g) || memory.set(g, { n: {}, at: {} }).get(g);
+  for (const m of g.threats()) if (g.def(m).lethal && p.lvl < g.def(m).hd + 2 && m.hp > m.max * 0.35) memo.at[g.place] = { m, turn: g.turn };
+  const seen = memo.at[g.place]; if (!seen || seen.m.hp <= 0 || !l.mons.includes(seen.m) || g.turn - seen.turn > 150) return false;
+  if ((memo.n[g.place] = (memo.n[g.place] || 0) + 1) > 500) return false;
+  const h = seen.m, near = cheb(h, p), hunting = h.state === 'hunt';
+  if (g.threats().some(m => m !== h && m.state !== 'sleep' && cheb(m, p) <= 2) && near > 3) return false; // deal with lesser foes first
+  if (hunting && near <= 3) for (const k of ['s_tele', 's_blink']) { const it = p.inv.find(i => i.k === k); if (it) { g.use(it); return true; } }
+  const here = g.exitHere(); if (here?.to && here.dir === 'down') return g.stairs('down');
+  if (here?.to && here.dir === 'up' && hunting && near <= 6) return g.stairs('up');
+  const search = (gap, goal) => {
+    const from = new Map([[idx(p.x, p.y), -1]]), q = [idx(p.x, p.y)];
+    for (const c of q) {
+      if (c !== q[0] && goal(c)) { let a = c; while (from.get(a) !== q[0]) a = from.get(a); return [a % W - p.x, ((a / W) | 0) - p.y]; }
+      for (const [dx, dy] of DC.DIRS) {
+        const x = c % W + dx, y = ((c / W) | 0) + dy, n = idx(x, y);
+        if (from.has(n) || !l.seen[n] || !DC.walkable(g.tile(x, y)) || g.tile(x, y) === DC.T.LAVA || g.monAt(x, y) || cheb({ x, y }, h) < Math.min(gap, near + 1)) continue;
+        from.set(n, c); q.push(n);
+      }
+    }
+    return null;
+  };
+  const down = g.exit('down'), up = g.exit('up'), gap = hunting ? 3 : 5;
+  const edge = c => DC.DIRS.some(([dx, dy]) => { const x = c % W + dx, y = ((c / W) | 0) + dy; return g.tile(x, y) !== undefined && !l.seen[idx(x, y)]; });
+  const step = (down && search(gap, c => c === down.at)) || (hunting && near <= 6 && up?.to && search(gap, c => c === up.at)) || search(gap, edge);
+  if (step && g.move(...step)) return true;
+  if (!hunting || near > 5) return false;
+  const away = DC.DIRS.filter(([a, b]) => DC.walkable(g.tile(p.x + a, p.y + b)) && !g.monAt(p.x + a, p.y + b)).sort((a, b) => cheb({ x: p.x + b[0], y: p.y + b[1] }, h) - cheb({ x: p.x + a[0], y: p.y + a[1] }, h))[0];
+  return !!away && cheb({ x: p.x + away[0], y: p.y + away[1] }, h) > near && g.move(...away);
+}
 export function botTurn(g) {
   const p = g.p, hp = p.hp / g.maxHp(), foes = g.threats(), awake = foes.filter(m => m.state !== 'sleep'), inv = k => p.inv.find(i => i.k === k);
   while (p.statPts) g.raiseStat(p.skills.spellcasting >= 3 ? 'int' : ['short', 'bows'].includes(g.weapon().skill) ? 'dex' : 'str');
@@ -24,6 +57,7 @@ export function botTurn(g) {
     const o = DC.DIRS.map(([a, b]) => [a, b, cheb({ x: p.x + a, y: p.y + b }, doom)]).filter(([a, b]) => DC.walkable(g.tile(p.x + a, p.y + b)) && !g.monAt(p.x + a, p.y + b)).sort((a, b) => b[2] - a[2])[0];
     if (o && g.move(o[0], o[1])) return;
   }
+  if (avoidHorror(g)) return;
   if (awake.length) {
     if (hp < 0.4) {
       if (inv('p_heal')) return g.use(inv('p_heal'));

@@ -116,7 +116,7 @@ test('the Orb refuses you until the Lich King is dead for good', () => {
 test('a grave-circle can be walked out of, and hurts if you stay', () => {
   for (const flee of [true, false]) {
     const g = arena(), m = add(g, 'lich', 30, 13); m.cool = 0; g.p.hp = g.maxHp();
-    assert.ok(g.actLich(m, g.def(m), g.p)); g.lv.mons = []; g.tick(); // the rest of the turn it was cast on
+    assert.ok(DC.TRAITS.lichking.onTurn(g, m, {}, g.p)); g.lv.mons = []; g.tick(); // the rest of the turn it was cast on
     for (let i = 0; i < 3; i++) flee ? g.move(1, 0) : g.wait();
     assert.equal(g.telegraphs.length, 0); assert.equal(g.p.hp === g.maxHp(), flee);
   }

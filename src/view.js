@@ -97,10 +97,10 @@
         if (o.item.k === 'orb') glows.push([X + S / 2, Y + S / 2, S * 2.5, '220,140,255', 0.3 + Math.sin(now / 300) * 0.1]);
         this.spr(c, n, tint, X, Y, S, 0.66);
       }
-      for (const q of g.telegraphs) for (const [x, y] of q.cells) { c.fillStyle = `rgba(190,60,255,${0.22 + 0.16 * Math.sin(now / 90)})`; c.fillRect(x * S - ox + 1, y * S - oy + 1, S - 2, S - 2); }
+      for (const q of g.telegraphs) for (const [x, y] of q.cells) { c.fillStyle = `rgba(${q.el === 'fire' ? '255,120,40' : q.el === 'cold' ? '120,210,255' : q.el === 'holy' ? '255,210,90' : '190,60,255'},${0.22 + 0.16 * Math.sin(now / 90)})`; c.fillRect(x * S - ox + 1, y * S - oy + 1, S - 2, S - 2); }
       for (const q of l.clouds) if (g.vis[idx(q.x, q.y)]) this.cloud(c, q, q.x * S - ox, q.y * S - oy, S, now);
 
-      const actors = l.mons.filter(m => g.vis[idx(m.x, m.y)]).map(m => ({ m, y: m.y, x: m.x })).concat({ me: true, x: p.x, y: p.y }).sort((a, b) => a.y - b.y);
+      const actors = l.mons.filter(m => g.vis[idx(m.x, m.y)] && !m.sunk).map(m => ({ m, y: m.y, x: m.x })).concat({ me: true, x: p.x, y: p.y }).sort((a, b) => a.y - b.y);
       for (const a of actors) {
         const m = a.m, d = m && DC.MONSTERS[m.k];
         const [ax, ay] = a.me ? [px, py] : this.actorPos(m.id, m.x, m.y, now), X = ax * S - ox, Y = ay * S - oy;
@@ -180,7 +180,7 @@
       for (let i = 0; i < l.t.length; i++) if (l.seen[i]) { c.fillStyle = col[l.t[i]] || (g.vis[i] ? '#a79c86' : '#6d665a'); c.fillRect((i % W) * k, ((i / W) | 0) * k, k, k); }
       const dot = (o, s, r = 0) => { c.fillStyle = s; c.fillRect(o.x * k - r, o.y * k - r, k + r * 2, k + r * 2); };
       for (const o of l.items) if (l.seen[idx(o.x, o.y)]) dot(o, '#6fd8ff');
-      for (const m of l.mons) if (g.vis[idx(m.x, m.y)] && !m.hidden) dot(m, m.ally ? '#5fd0a0' : '#ff4d4d');
+      for (const m of l.mons) if (g.vis[idx(m.x, m.y)] && !m.hidden && !m.sunk) dot(m, m.ally ? '#5fd0a0' : '#ff4d4d');
       dot(g.p, '#fff', 1);
     }
   }

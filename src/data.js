@@ -213,7 +213,7 @@
     silk: M('Mother Silk', 'm_spider', 6, 48, 4, 14, 11, [4, 5], { unique: true, poison: 6, escort: 'spider', escorts: 2, tint: 'hue-rotate(180deg) saturate(1.6)', scale: 1.3, corpse: true }),
     ozma: M('Ozma the Emberwitch', 'm_shaman', 8, 58, 5, 12, 13, [6, 7], { unique: true, spells: ['firebolt', 'blink', 'mend'], escort: 'orc', escorts: 3, tint: 'hue-rotate(300deg) saturate(2)', scale: 1.2, corpse: true, res: { fire: 2 } }),
     hodge: M('Hodge, Twice-Fed', 'm_ogre', 10, 95, 7, 7, 30, [8, 9], { unique: true, escort: 'ogre', escorts: 2, tint: 'hue-rotate(300deg)', scale: 1.35, corpse: true }),
-    lich: M('Vorthas, the Lich King', 'm_boss', 15, 210, 11, 13, 28, [10, 10], { unique: true, boss: true, scale: 1.9, ...UND, drain: true, res: { pois: 2, cold: 2, necro: 2, holy: -1, elec: 1 } }),
+    lich: M('Vorthas, the Lich King', 'm_boss', 15, 210, 11, 13, 28, [10, 10], { unique: true, boss: true, scale: 1.9, traits: { lichking: {} }, ...UND, drain: true, res: { pois: 2, cold: 2, necro: 2, holy: -1, elec: 1 } }),
     phylactery: M('phylactery', 'i_orb', 10, 45, 5, 0, 0, [10, 10], { freq: 0, inert: true, tint: 'hue-rotate(200deg) brightness(.8) saturate(2)', res: { pois: 2, necro: 2 } }),
     zombie: M('risen servant', 'm_skeleton', 3, 20, 3, 7, 8, [99, 99], { ...UND, freq: 0, tint: 'sepia(1) hue-rotate(70deg) saturate(2)' }),
   };
