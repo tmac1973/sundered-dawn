@@ -1,6 +1,8 @@
 // Loads the rules in the same order as index.html, for tests and tools.
 import '../src/data.js';
 import '../src/dungeon.js';
+import '../src/mutations.js';
+import '../src/gods.js';
 import '../src/traits.js';
 import '../src/uniques.js';
 import '../src/layouts.js';

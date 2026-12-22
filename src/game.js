@@ -6,14 +6,14 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   const cap = s => s[0].toUpperCase() + s.slice(1);
-  const VIEW = 8, BAG = 26;
+  const VIEW = 8, BAG = 26, ALLIES = 6;
   const EL_COLOR = { fire: '#ff8a2a', cold: '#9fe4ff', necro: '#a86bff', arcane: '#ff9cf0', elec: '#fff27a', holy: '#fff3b0', pois: '#8fe05a', phys: '#ffffff' };
   const xpFor = lvl => Math.round(14 * (lvl - 1) ** 2.3); // total XP needed to be this level
   // Deeper monsters outgrow their base numbers. These two lines are the difficulty dial; tools/bot.mjs measures it.
   const hpScale = d => 1.05 + d.hd * (DC.TUNE?.hp ?? 0.08), dmgScale = d => 1.05 + d.hd * (DC.TUNE?.dmg ?? 0.09);
   const SAVE_VERSION = 2;
   class OldSave extends Error {}
-  const TRANSIENT = ['fx', 'vis', 'floods', 'rng'];
+  const TRANSIENT = ['how', 'free', 'sensed', 'fx', 'vis', 'floods', 'rng'];
 
   class Game {
     constructor({ seed = (Math.random() * 1e9) | 0, race = 'human', bg = 'fighter', name = 'Nameless' } = {}) {
@@ -26,7 +26,8 @@
       for (const k of Object.keys(DC.ITEMS)) if (DC.ITEMS[k].cat === 'scroll')
         this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
 
-      this.plan = { finale: 'floor10', branches: [], needs: 0, uniques: DC.pickUniques(seed) }; // a game ends under the plan it began with
+      this.plan = { finale: 'floor10', branches: [], needs: 0, uniques: DC.pickUniques(seed) };
+      this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0])); // a game ends under the plan it began with
 
       const r = DC.RACES[race], b = DC.BACKGROUNDS[bg];
       const p = (this.p = {
@@ -65,7 +66,7 @@
     exit(dir) { return this.lv.exits.find(e => e.dir === dir); }
     exitHere() { const i = idx(this.p.x, this.p.y); return this.lv.exits.find(e => e.at === i); }
     say(txt, cls = '') { this.log.push({ txt, cls, turn: this.turn }); if (this.log.length > 400) this.log.splice(0, 100); }
-    def(m) { return DC.defAt(m.k, m.D); }
+    def(m) { return DC.defAt(m.k, m.D, m.ahd); }
     // Calls one hook on each trait of a monster. True if any of them says so.
     hook(m, name, ...args) { let any = false; const ts = this.def(m).traits; for (const k in ts) if (DC.TRAITS[k][name]?.(this, m, ts[k], ...args)) any = true; return any; }
     speak(m, i) { const t = this.def(m).lines?.[i]; if (t) this.say(`${this.def(m).name}: "${t}"`, 'boss'); }
@@ -83,8 +84,13 @@
     prop(k) {
       const p = this.p; let v = DC.RACES[p.race].props?.[k] || 0;
       for (const it of Object.values(p.equip)) if (it) v += (DC.ITEMS[it.k].props?.[k] || 0) + (it.props?.[k] || 0);
+      for (const m of p.muts || []) v += (DC.MUTATIONS[m].good?.[k] || 0) + (DC.MUTATIONS[m].bad?.[k] || 0);
+      if (p.st?.reshape) v += 2 * (DC.MUTATIONS[p.shape].good?.[k] || 0);
       return v;
     }
+    // How strongly a mutation works: 0 no, 1 yes, 2 from Reshape.
+    mut(flag) { const p = this.p; return p.st.reshape && DC.MUTATIONS[p.shape].flag === flag ? 2 : (p.muts || []).some(m => DC.MUTATIONS[m].flag === flag) ? 1 : 0; }
+    sight() { return VIEW + (this.p.god === 'isfara' ? 2 : 0); }
     stat(k) { return this.p[k] + this.prop(k); }
     maxHp() { const p = this.p; return Math.round((13 + p.lvl * 5 + p.skills.fighting * (1.5 + p.lvl * 0.1)) * DC.RACES[p.race].hp) + this.prop('hp'); }
     maxMp() { const p = this.p; return Math.max(1, Math.round((p.lvl * 1.1 + p.skills.spellcasting * 1.5 + this.stat('int') / 4) * DC.RACES[p.race].mp) + this.prop('mp')); }
@@ -94,23 +100,23 @@
       return Math.max(0, e - this.p.skills.armour * 0.3 - Math.max(0, this.stat('str') - 12) * 0.12);
     }
     ac() {
-      const p = this.p; let a = this.prop('ac') + (p.st.stone ? 8 : 0) + (p.st.rime ? 5 + p.skills.ice * 0.6 : 0);
+      const p = this.p; let a = this.prop('ac') + (p.st.stone ? 8 : 0) + (p.st.rime ? 5 + p.skills.ice * 0.6 : 0) + (p.god === 'brannoc' ? p.piety * 0.08 : 0);
       for (const s of ['body', 'helm', 'boots']) { const it = p.equip[s]; if (it) a += DC.ITEMS[it.k].ac * (1 + p.skills.armour * 0.06) + it.plus; }
       return Math.round(a);
     }
-    ev() { const p = this.p, e = this.enc(); return Math.round(Math.max(1, 8 + (this.stat('dex') - 10) * 0.35 + p.skills.dodging * Math.max(0.2, 0.85 - e * 0.09) - e * 0.8 + this.prop('ev'))); }
+    ev() { const p = this.p, e = this.enc(); return Math.round(Math.max(1, 8 + (this.stat('dex') - 10) * 0.35 + p.skills.dodging * Math.max(0.2, 0.85 - e * 0.09) - e * 0.8 + this.prop('ev') + (this.mut('gills') && this.lv && this.tile(p.x, p.y) === T.SHALLOW ? 2 * this.mut('gills') : 0))); }
     blockChance() {
       const it = this.p.equip.shield; if (!it) return 0;
       const s = (DC.ITEMS[it.k].ac + it.plus) * (1 + this.p.skills.shields * 0.07);
       return s / (s + 32);
     }
-    stealth() { return Math.max(0, 5 + this.p.skills.stealth * 1.6 + this.stat('dex') * 0.2 - this.enc() * 1.5 + this.prop('stealth')); }
+    stealth() { return Math.max(0, 5 + this.p.skills.stealth * 1.6 + this.stat('dex') * 0.2 - this.enc() * 1.5 + this.prop('stealth') + (this.p.god === 'vesk' ? this.p.piety / 10 : 0)); }
     res(el) { return this.prop({ fire: 'rF', cold: 'rC', pois: 'rP', necro: 'rN' }[el]) || 0; }
     weapon() {
       const it = this.p.equip.weapon;
       if (it) return { ...DC.ITEMS[it.k], plus: it.plus, brand: it.brand, it };
       const s = this.p.skills.unarmed;
-      return { name: 'fists', skill: 'unarmed', dmg: 5 + s * 1.05 + (this.p.race === 'drakeling' ? 2 : 0), delay: 95 - s * 2.5, hit: 3, plus: 0 };
+      return { name: 'fists', skill: 'unarmed', dmg: 5 + s * 1.05 + 4 * this.mut('claws') + (this.p.race === 'drakeling' ? 2 : 0), delay: 95 - s * 2.5, hit: 3, plus: 0 };
     }
     attackStats(ranged = false) {
       const p = this.p, w = this.weapon(), sk = p.skills[w.skill], finesse = w.skill === 'short' || w.skill === 'bows';
@@ -122,7 +128,7 @@
       if (p.god === 'kharos') mult *= 1 + p.piety / 500;
       return {
         w, mult, base: bash ? 5 : w.dmg, bonus: w.plus + this.prop('slay'),
-        acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0),
+        acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0) + (ranged && p.god === 'isfara' ? p.piety * 0.06 : 0),
         delay: Math.round(Math.max(w.skill === 'unarmed' ? 45 : w.delay * 0.55, w.delay - (w.skill === 'unarmed' ? 0 : sk * 2.5))),
       };
     }
@@ -320,15 +326,20 @@
         const c = open(); if (c < 0) break;
         if (depth >= 3 && R.chance(0.22)) put('mimic', c, { hidden: true, loot: true }); else { g.t[c] = T.CHEST; taken.add(c); }
       }
-      const shrine = slots('A')[0];
-      if (shrine != null) { g.t[shrine] = T.ALTAR; l.altars[shrine] = R.pick(Object.keys(DC.GODS)); }
-      else if (depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
+      const shrine = slots('A')[0], alt = this.plan.altars, godHere = () => alt?.at[place] || (alt ? alt.order[(alt.next + hashSeed(place) % alt.order.length) % alt.order.length] : R.pick(Object.keys(DC.GODS)));
+      if (shrine != null) { g.t[shrine] = T.ALTAR; l.altars[shrine] = godHere(); }
+      else if (alt ? alt.at[place] : depth === 2 || (!throne && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = godHere(); } }
       return l;
     }
     look() {
       const p = this.p, l = this.lv;
-      this.vis = DC.fov(l.t, p.x, p.y, VIEW);
+      this.vis = DC.fov(l.t, p.x, p.y, this.sight());
       for (let i = 0; i < this.vis.length; i++) if (this.vis[i]) l.seen[i] = 1;
+      this.sensed = null;
+      if (this.mut('thirdeye')) {
+        this.sensed = [];
+        for (const m of l.mons) if (!m.ally && cheb(m, p) <= 8 * this.mut('thirdeye')) { if (m.hidden) { m.hidden = false; m.state = 'sleep'; } if (m.state === 'sleep') this.sensed.push(m.id); }
+      }
       for (const m of l.mons) if (!m.met && !m.ally && !m.hidden && !m.sunk && this.sees(m)) {
         m.met = true; this.interrupt = true;
         if (!this.hook(m, 'onSee')) this.say(`${cap(this.mname(m).replace(/^the /, /^[aeiou]/.test(this.def(m).name) ? 'an ' : 'a '))} comes into view${m.state === 'sleep' && !this.def(m).inert ? ', asleep' : ''}.`, this.def(m).unique ? 'boss' : 'warn');
@@ -351,19 +362,26 @@
     hurt(a, dmg, el, src, cause) {
       if (this.over) return 0;
       dmg = this.resist(a, Math.max(0, Math.round(dmg)), el);
+      if (this.isPlayer(src) && this.p.god === 'ashael' && ['fire', 'cold', 'elec'].includes(el)) dmg = Math.round(dmg * (1 + this.p.piety / 500));
       if (this.isPlayer(a)) {
+        if (a.st.bulwark) dmg = Math.ceil(dmg / 2);
         if (dmg > 0) { a.hp -= dmg; this.interrupt = true; this.num(a, dmg, '#ff5d5d'); }
-        if (a.hp <= 0) this.die(cause || (src ? `slain by ${this.def(src).unique ? '' : /^[aeiou]/.test(this.def(src).name) ? 'an ' : 'a '}${this.def(src).name}` : 'killed'));
-        else if (dmg && a.hp < this.maxHp() * 0.3 && !this.warned) { this.warned = true; this.say('*** You are badly hurt! ***', 'bad'); }
+        if (a.hp <= 0 && !this.cheatDeath()) this.die(cause || (src ? `slain by ${this.def(src).unique ? '' : /^[aeiou]/.test(this.def(src).name) ? 'an ' : 'a '}${this.def(src).name}` : 'killed'));
+        else if (dmg && a.hp > 0 && a.hp < this.maxHp() * 0.3 && !this.warned) { this.warned = true; this.say('*** You are badly hurt! ***', 'bad'); }
         return dmg;
       }
       if (a.hp <= 0) return 0;
       if (!dmg) { this.num(a, 'immune', '#aaa'); return 0; }
-      a.hp -= dmg; this.num(a, dmg, EL_COLOR[el] || '#fff');
+      a.lastEl = el; a.hp -= dmg; this.num(a, dmg, EL_COLOR[el] || '#fff');
       if (!a.ally && !this.def(a).inert && a.state !== 'hunt') this.wake(a);
       if (a.hp <= 0) this.slay(a, src);
       else { this.hook(a, 'onHurt', dmg, el, src); if (a.hp < a.max * 0.35 && !a.low && this.def(a).lines) { a.low = true; this.speak(a, 1); } }
       return dmg;
+    }
+    cheatDeath() {
+      const p = this.p;
+      if (p.st.daybreak) { delete p.st.daybreak; p.hp = Math.ceil(this.maxHp() / 2); this.say('Lumenna closes her hands around your flame. You live.', 'god'); return true; }
+      return false;
     }
     die(cause) {
       if (this.over) return;
@@ -374,7 +392,7 @@
       const d = this.def(m), l = this.lv;
       if (this.hook(m, 'onDeath', src)) return;
       if (l.mons.includes(m)) l.mons.splice(l.mons.indexOf(m), 1);
-      if (m.ally) { this.say(`${cap(this.mname(m))} is destroyed.`, 'warn'); return; }
+      if (m.ally) { this.say(`${cap(this.mname(m))} is destroyed.`, 'warn'); if (this.p.god === 'orumai') this.piety(-1); return; }
       const seen = this.sees(m), mine = this.isPlayer(src) || src?.ally;
       if (seen && !d.boss) this.say(`${cap(this.mname(m))} ${d.undead || d.inert || !d.corpse ? 'is destroyed' : 'dies'}.`, 'kill');
       if (d.split && m.max > 7) for (let i = 0; i < 2; i++) {
@@ -390,14 +408,24 @@
       if (m.loot) this.dropAt(m.x, m.y, this.randomGear(this.rng, this.depth, d.unique ? 2 : 1));
       else if (!m.small && this.rng.chance(fool ? 0.4 : 0.16)) this.dropAt(m.x, m.y, this.rng.chance(0.25) ? this.randomGear(this.rng, this.depth) : this.rng.chance(0.45) ? this.randomCons(this.rng, this.depth) : this.makeItem('gold', this.rng.int(4, 10) + this.depth * 3));
       if (mine) {
-        this.kills++; this.killed[m.k] = (this.killed[m.k] || 0) + 1;
+        const first = !this.killed[m.k]; this.kills++; this.killed[m.k] = (this.killed[m.k] || 0) + 1;
         this.gainXp((3 + d.hd ** 2 * 1.5) * (d.unique ? 2 : 1) * (m.small ? 0.35 : 1) * (m.stray ? 0.3 : 1));
         const p = this.p;
         if (p.god) {
-          p.piety = Math.min(100, p.piety + 1 + d.hd * 0.25);
+          this.piety((1 + d.hd * 0.25) * DC.GODS[p.god].kill(this, m, d, this.isPlayer(src) ? this.how || 'other' : 'other', src));
+          if (p.god === 'quillith' && first) { this.piety(3); p.novel = this.turn; }
           if (p.god === 'lumenna') this.heal(1 + d.hd * 0.8);
           if (p.god === 'nyxoth') p.mp = Math.min(this.maxMp(), p.mp + 1 + (d.hd >> 2));
         }
+        if (p.st.redhour) { this.heal(this.maxHp() * 0.1); this.free = true; }
+      }
+    }
+    piety(n) {
+      const p = this.p; if (!p.god) return;
+      p.piety = clamp(p.piety + n, 0, 100);
+      if (p.god === 'quillith') while ((p.muts ||= []).length < 3 && p.piety >= 30 * (p.muts.length + 1)) {
+        const k = this.rng.pick(Object.keys(DC.MUTATIONS).filter(k => !p.muts.includes(k))); p.muts.push(k); this.fitVitals();
+        this.say(`Quillith adds something to you: ${DC.MUTATIONS[k].name}. ${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''}.`, 'god');
       }
     }
     heal(n) { const p = this.p, b = p.hp; p.hp = Math.min(this.maxHp(), p.hp + Math.round(n)); if (p.hp - b > 1) this.num(p, `+${p.hp - b}`, '#7dff8a'); if (p.hp > this.maxHp() * 0.5) this.warned = false; return p.hp - b; }
@@ -440,10 +468,10 @@
     strike(m, { ranged = false, mult = 1, sure = false } = {}) {
       const s = this.attackStats(ranged), d = this.def(m), w = s.w, p = this.p, R = this.rng;
       if (m.hidden) this.reveal(m);
-      const helpless = m.state === 'sleep' && !d.inert || m.st.stun, wary = m.st.conf || m.state === 'flee';
+      const helpless = !d.inert && (m.state === 'sleep' || p.st.vanish || (p.st.marked && !ranged)) || m.st.stun, wary = m.st.conf || m.state === 'flee';
       if (!helpless && !sure && !d.inert && !R.chance(this.hitChance(s.acc, d.ev))) { this.num(m, 'miss', '#aaa'); this.say(`You miss ${this.mname(m)}.`, 'dim'); if (m.state === 'sleep') this.wake(m); else if (!ranged) this.hook(m, 'onMissed'); return 0; }
       let dmg = this.dmgRoll(s.base) * s.mult * mult + s.bonus, verb = ranged ? 'shoot' : 'hit';
-      if (helpless && !ranged) { dmg *= w.skill === 'short' ? 3 + p.skills.stealth * 0.1 : 1.8; verb = m.state === 'sleep' ? 'stab' : 'crush'; this.train('stealth', 3); }
+      if (helpless && !ranged) { dmg *= w.skill === 'short' ? 3 + p.skills.stealth * 0.1 : 1.8; verb = m.state === 'sleep' || p.st.vanish || p.st.marked ? 'stab' : 'crush'; this.train('stealth', 3); }
       else if (wary && w.skill === 'short') { dmg *= 1.6; verb = 'stab'; }
       dmg = Math.max(1, dmg - R.int(0, d.ac));
       let extra = 0;
@@ -453,7 +481,8 @@
       if (w.brand === 'storm' && R.chance(0.3)) { extra = this.resist(m, R.int(4, 12 + p.lvl), 'elec'); this.fx.push({ type: 'burst', x: m.x, y: m.y, rad: 0, color: EL_COLOR.elec }); }
       const total = Math.round(dmg + extra);
       this.say(`You ${verb} ${this.mname(m)} for ${total}.`, 'hit');
-      this.hurt(m, total, 'phys', p);
+      this.how = ranged ? 'shot' : verb === 'stab' ? 'stab' : 'melee'; this.hurt(m, total, 'phys', p); this.how = null; delete p.st.vanish;
+      if (this.mut('venom') && !ranged && m.hp > 0 && R.chance(0.25 * this.mut('venom'))) this.poison(m, 4);
       if (w.brand === 'vampiric' && !d.undead && !d.inert && R.chance(0.6)) this.heal(1 + total * 0.18);
       if (m.hp > 0) {
         if (w.brand === 'venom') this.poison(m, 3);
@@ -468,7 +497,7 @@
       this.train(s.w.range ? 'fighting' : s.w.skill, 2); this.train('fighting');
       this.strike(m);
       if (s.w.skill === 'axes') for (const o of this.lv.mons.slice()) if (o !== m && !o.ally && !o.hidden && cheb(o, p) === 1) this.strike(o, { mult: 0.65 });
-      if (DC.RACES[p.race].headbutt && m.hp > 0 && this.rng.chance(0.3)) { const d = this.rng.int(3, 6 + p.lvl); this.say(`You headbutt ${this.mname(m)} for ${d}.`, 'hit'); this.hurt(m, d, 'phys', p); }
+      if (m.hp > 0 && this.rng.chance((DC.RACES[p.race].headbutt ? 0.3 : 0) + 0.25 * this.mut('horns'))) { const d = this.rng.int(3, 6 + p.lvl); this.say(`You headbutt ${this.mname(m)} for ${d}.`, 'hit'); this.hurt(m, d, 'phys', p); }
       this.noise(5);
       this.spend(s.delay);
     }
@@ -476,24 +505,31 @@
       const p = this.p, s = this.attackStats(true);
       if (!s.w.range) { this.say('You are not wielding a bow.', 'dim'); return false; }
       if (x === p.x && y === p.y || !this.vis[idx(x, y)]) return false;
-      this.train('bows', 2); this.train('fighting', 0.5);
-      let end = { x, y }, hit = null;
-      for (const [a, b] of DC.line(this.lv.t, p.x, p.y, x, y)) {
+      this.shoot(x, y);
+      this.noise(4); this.spend(s.delay * (p.st.perfect ? 0.5 : 1));
+      return true;
+    }
+    // One shot, which takes no time by itself.
+    shoot(x, y) {
+      const p = this.p, s = this.attackStats(true), hits = [];
+      this.train(s.w.skill, 2); this.train('fighting', 0.5);
+      let end = { x, y };
+      for (const [a, b] of p.st.perfect ? this.beamPath(x, y, this.sight()) : DC.line(this.lv.t, p.x, p.y, x, y)) {
         end = { x: a, y: b };
         if (opaque(this.tile(a, b))) break;
         const m = this.monAt(a, b);
-        if (m && !m.ally && (m.state === 'sleep' || m.hidden || this.def(m).inert || this.rng.chance(this.hitChance(s.acc, this.def(m).ev)))) { hit = m; break; }
+        if (m && !m.ally && (m.state === 'sleep' || m.hidden || this.def(m).inert || this.rng.chance(this.hitChance(s.acc, this.def(m).ev)))) { hits.push(m); if (p.st.perfect) continue; break; }
         if (m && !m.ally) this.num(m, 'miss', '#aaa');
       }
       this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: end.x, y: end.y, color: '#e8d9a0' });
-      if (hit) this.strike(hit, { ranged: true, sure: true }); else this.say('Your shot flies wide.', 'dim');
-      this.noise(4); this.spend(s.delay);
-      return true;
+      for (const m of hits) this.strike(m, { ranged: true, sure: true });
+      if (!hits.length) this.say('Your shot flies wide.', 'dim');
     }
 
     // ---- statuses ----
     afflict(a, k, n) {
       if (!this.isPlayer(a)) { const d = this.def(a); if (d.inert) return; if (d.boss && ['stun', 'fear', 'conf'].includes(k)) return; if (d.unique) n = Math.ceil(n / 2); }
+      if (k === 'conf' && this.isPlayer(a) && this.mut('thickskull')) return;
       a.st[k] = Math.max(a.st[k] || 0, n);
       if (this.isPlayer(a)) this.interrupt = true;
     }
@@ -566,7 +602,7 @@
       if (R.chance(this.failChance(k) / 100)) { this.noise(loud); this.say(`You fumble ${s.name}.`, 'warn'); this.spend(100); return true; }
       const pw = this.power(s.school), color = EL_COLOR[s.el], roll = () => R.dice(s.dice, s.die(pw));
       const zap = (m, dmg) => {
-        const got = this.hurt(m, Math.max(1, dmg - R.int(0, this.def(m).ac >> 1)), s.el, p);
+        this.how = 'spell'; const got = this.hurt(m, Math.max(1, dmg - R.int(0, this.def(m).ac >> 1)), s.el, p); this.how = null;
         if (s.slow && m.hp > 0 && R.chance(0.5)) this.afflict(m, 'slow', s.slow);
         if (s.leech && !this.def(m).undead) this.heal(got * s.leech);
         return got;
@@ -619,13 +655,14 @@
       } else if (k === 'raise') {
         let n = 0;
         for (const c of this.raisable()) {
-          if (this.lv.mons.filter(m => m.ally).length >= 3 + (pw / 25 | 0)) break;
+          if (this.lv.mons.filter(m => m.ally).length >= Math.min(ALLIES, 3 + (pw / 25 | 0))) break;
           const at = this.monAt(c.x, c.y) || (c.x === p.x && c.y === p.y) ? this.freeNear(c.x, c.y) : [c.x, c.y];
           if (!at) continue;
           this.lv.corpses.splice(this.lv.corpses.indexOf(c), 1); n++;
           const hp = Math.round(this.def(c).hp * (0.7 + pw / 150));
-          this.lv.mons.push(this.makeMon(c.k, ...at, { ally: true, hp, max: hp, state: 'hunt', ttl: 50 + pw, raised: true, summoned: true }));
+          this.addAlly(this.makeMon(c.k, ...at, { ally: true, hp, max: hp, state: 'hunt', ttl: 50 + pw, raised: true, summoned: true }));
         }
+        if (n && p.god === 'lumenna') { this.piety(-5); this.say('Lumenna turns her face away.', 'warn'); }
         this.say(`${n} corpse${n === 1 ? '' : 's'} stand${n === 1 ? 's' : ''} up, and look${n === 1 ? 's' : ''} to you.`, 'good');
       }
       this.noise(loud);
@@ -662,35 +699,32 @@
       p.cd = a.cd; this.spend(100);
       return true;
     }
-    invoke() {
-      const p = this.p, R = this.rng;
-      if (!p.god) { this.say('You follow no god. Find an altar.', 'dim'); return false; }
-      if (p.piety < 25) { this.say(`${DC.GODS[p.god].name} is not impressed yet (needs 25 piety).`, 'dim'); return false; }
-      p.piety -= 25; this.say(`You invoke ${DC.GODS[p.god].name}: ${DC.GODS[p.god].power}!`, 'god');
-      if (p.god === 'kharos') { this.afflict(p, 'might', 12); this.afflict(p, 'haste', 12); }
-      if (p.god === 'lumenna') { this.heal(this.maxHp() / 2); for (const k of ['pois', 'conf', 'slow', 'drain']) delete p.st[k]; for (const m of this.hostiles()) if (this.def(m).undead) this.hurt(m, R.int(8, 14 + p.lvl * 2), 'holy', p); }
-      if (p.god === 'nyxoth') for (let i = 0; i < 3; i++) this.ally('wraith', 30);
-      if (p.god === 'zimbel') {
-        const n = R.int(1, 6); this.say(`The bones show ${n}.`, 'god');
-        if (n === 1) { this.afflict(p, 'conf', 4); this.say('Zimbel laughs until he cries.', 'warn'); }
-        if (n === 2 || n === 3) this.heal(this.maxHp());
-        if (n === 4) { this.afflict(p, 'haste', 20); this.afflict(p, 'might', 20); }
-        if (n === 5) for (const m of this.threats()) this.afflict(m, 'stun', 5);
-        if (n === 6) { this.dropAt(p.x, p.y, this.randomGear(R, this.depth, 2)); this.say('Something shiny lands at your feet.', 'good'); }
-      }
+    // The small power, or the large one.
+    invoke(large = false) {
+      const p = this.p, d = DC.GODS[p.god], need = large ? 70 : 25;
+      if (!d) { this.say('You follow no god. Find an altar.', 'dim'); return false; }
+      if (p.piety < need) { this.say(`${d.name} is not impressed yet (needs ${need} piety).`, 'dim'); return false; }
+      if (d[large ? 'large' : 'small'](this, p) === false) return false;
+      p.piety -= large ? 50 : 25; this.say(`You invoke ${d.name}: ${large ? d.big : d.power}!`, 'god');
       this.spend(100);
       return true;
     }
-    ally(k, ttl) { const c = this.freeNear(this.p.x, this.p.y); if (c) this.lv.mons.push(this.makeMon(k, ...c, { ally: true, state: 'hunt', ttl, summoned: true })); }
+    ally(k, ttl, extra) { const c = this.freeNear(this.p.x, this.p.y); return c && this.addAlly(this.makeMon(k, ...c, { ally: true, state: 'hunt', ttl, summoned: true, ...extra })); }
+    // At most six allies serve at once. A new one takes the place of the oldest.
+    addAlly(m) {
+      const l = this.lv, mine = l.mons.filter(o => o.ally); if (mine.length >= ALLIES) l.mons.splice(l.mons.indexOf(mine.sort((a, b) => a.id - b.id)[0]), 1);
+      if (this.p.god === 'orumai') m.hp = m.max = Math.round(m.max * (1 + this.p.piety / 200));
+      l.mons.push(m); return m;
+    }
     pray() {
       const p = this.p, g = this.lv.altars[idx(p.x, p.y)];
       if (this.tile(p.x, p.y) !== T.ALTAR) { this.say('There is no altar here.', 'dim'); return false; }
       if (p.god === g) {
         if (p.gold < 40) { this.say('You need 40 gold for a worthy offering.', 'dim'); return false; }
-        p.gold -= 40; p.piety = Math.min(100, p.piety + 15); this.say(`${DC.GODS[g].name} accepts your gold.`, 'god');
+        p.gold -= 40; this.piety(15); this.say(`${DC.GODS[g].name} accepts your gold.`, 'god');
       } else {
         if (p.god) this.say(`You abandon ${DC.GODS[p.god].name}.`, 'warn');
-        p.god = g; p.piety = 25; this.say(`You kneel to ${DC.GODS[g].name}. ${DC.GODS[g].passive}`, 'god');
+        p.god = g; p.piety = 25; p.muts = []; p.novel = this.turn; for (const k of ['reshape', 'redhour', 'daybreak', 'vanish', 'marked', 'bulwark', 'thorns', 'perfect']) delete p.st[k]; this.fitVitals(); this.say(`You kneel to ${DC.GODS[g].name}. ${DC.GODS[g].passive}`, 'god');
       }
       this.spend(100);
       return true;
@@ -707,6 +741,7 @@
       }
       if (d.cat !== 'potion' && d.cat !== 'scroll') return false;
       this.useUp(it); this.known[it.k] = true;
+      if (fresh && p.god === 'zimbel') this.piety(4);
       if (fresh) this.say(`It is a ${d.cat} of ${d.name}.`, 'item');
       const half = DC.RACES[p.race].undead ? 0.5 : 1;
       switch (it.k) {
@@ -767,6 +802,7 @@
       const x = p.x + dx, y = p.y + dy, t = this.tile(x, y), m = this.monAt(x, y);
       if (m?.sunk) { m.sunk = false; m.met = false; this.look(); }
       if (m && !m.ally) { if (m.hidden) { this.reveal(m); this.spend(100); return true; } this.melee(m); return true; }
+      if (p.st.bulwark) { this.say('You are the wall. Walls do not walk.', 'dim'); return false; }
       if (p.st.root) { this.say('You strain, but you are stuck.', 'warn'); this.spend(100); return true; }
       if (t === T.CHEST) return this.openChest(x, y);
       if (!walkable(t)) {
@@ -777,13 +813,15 @@
       if (t === T.DOOR) this.setTile(x, y, T.OPEN);
       if (m) { m.x = p.x; m.y = p.y; }
       this.fx.push({ type: 'step', who: 0, x: p.x, y: p.y });
+      const beside = p.god === 'brannoc' && this.threats().some(m => m.state === 'hunt' && cheb(m, p) === 1 && cheb(m, { x, y }) > 1);
       p.x = x; p.y = y; this.floods = {};
+      if (beside) this.piety(-1);
       this.train('stealth', 0.02); this.train('dodging', 0.02);
       this.look(); this.pickup();
       if (this.over) return true;
       if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'make an offering' : 'see what this god offers'}.`, 'god');
       if (t === T.DOWN) this.say('Stairs lead down (>).', 'dim');
-      this.spend((DC.RACES[p.race].moveDelay || 100) * (t === T.SHALLOW ? 1.3 : 1));
+      this.spend((DC.RACES[p.race].moveDelay || 100) * (1 - 0.1 * this.mut('longlegs')) * (t === T.SHALLOW && !this.mut('gills') ? 1.3 : 1));
       return true;
     }
     openChest(x, y) {
@@ -808,7 +846,9 @@
       const p = this.p; this.interrupt = false;
       const full = () => p.hp >= this.maxHp() && p.mp >= this.maxMp() && !p.st.pois && !p.st.drain && !p.st.conf;
       if (full()) { this.wait(); return true; }
+      const began = this.turn;
       for (let i = 0; i < max && !full() && !this.interrupt && !this.over; i++) this.spend(100);
+      if (p.god === 'kharos' && this.turn - began > 50) this.piety(-2);
       return true;
     }
 
@@ -834,8 +874,7 @@
       const edge = n => c => (l.seen[c] === 2 && walkable(l.t[c])) || (l.seen[c] && (want.has(c) || l.t[c] === T.CHEST || (walkable(l.t[c]) && DIRS.slice(0, n).some(([dx, dy]) => !l.seen[c + dx + dy * W]))));
       const s = this.route(edge(4)) || this.route(edge(8));
       if (!s) return 'done';
-      this.move(...s);
-      return 'moved';
+      return this.move(...s) ? 'moved' : 'blocked';
     }
     travel(x, y) {
       if (this.threats().length) return false;
@@ -868,7 +907,7 @@
 
     // ---- time ----
     spend(delay) {
-      const p = this.p;
+      const p = this.p; if (this.free) { this.free = false; if (!this.over) this.look(); return; }
       if (p.st.haste) delay *= 0.66;
       if (p.st.slow) delay *= 1.4;
       const before = Math.floor(this.time / 100); this.time += delay;
@@ -891,8 +930,8 @@
       p.mpAcc += 0.05 + mm * 0.009;
       if (p.regenAcc >= 1) { const n = p.regenAcc | 0; p.regenAcc -= n; p.hp = Math.min(mh, p.hp + n); if (p.hp > mh * 0.5) this.warned = false; }
       if (p.mpAcc >= 1) { const n = p.mpAcc | 0; p.mpAcc -= n; p.mp = Math.min(mm, p.mp + n); }
-      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', drain: 'Warmth returns to you.' };
-      for (const k of Object.keys(p.st)) if (--p.st[k] <= 0) { delete p.st[k]; if (names[k]) this.say(names[k], 'dim'); }
+      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', redhour: 'The red hour ends.', daybreak: 'The light around you fades.', vanish: 'You can be seen again.', marked: 'The marked hour ends.', bulwark: 'You can move again.', thorns: 'The earth is only earth again.', perfect: 'The perfect hour ends.', reshape: 'Your body forgets its other shape.', drain: 'Warmth returns to you.' };
+      for (const k of Object.keys(p.st)) if (--p.st[k] <= 0) { delete p.st[k]; if (k === 'reshape') this.fitVitals(); if (names[k]) this.say(names[k], 'dim'); }
 
       for (const c of l.clouds.slice()) {
         if (--c.turns <= 0) { l.clouds.splice(l.clouds.indexOf(c), 1); continue; }
@@ -921,6 +960,7 @@
         const e = l.exits.find(e => e.to === a.from) || l.exits[0], c = this.freeNear(e.at % W, (e.at / W) | 0, a.m); if (!c) continue;
         [a.m.x, a.m.y] = c; a.m.met = false; this.wake(a.m); l.mons.push(a.m); this.say(`Slow footsteps on the stairs. ${this.def(a.m).name} has followed you!`, 'bad'); this.interrupt = true;
       }
+      if (p.god === 'quillith' && this.turn - (p.novel ||= this.turn) >= 500) { p.novel = this.turn; this.piety(-1); }
       l.corpses = l.corpses.filter(c => this.turn - c.turn < 200);
       // Wanderers keep long rests from being free.
       l.age = (l.age || 0) + 1;
@@ -934,12 +974,12 @@
     act(m) {
       const d = this.def(m), swim = d.fly || d.swim, p = this.p, R = this.rng;
       if (d.inert || m.hidden || m.st.stun) return;
-      const seesYou = this.sees(m), dist = cheb(m, p);
+      const hid = p.st.vanish && !d.boss, seesYou = this.sees(m) && !hid, dist = hid ? 99 : cheb(m, p);
       if (m.ally) return this.actAlly(m, d);
       if (m.state === 'sleep' || m.state === 'wander') {
         if (seesYou) {
           const c = (m.state === 'sleep' ? 0.24 : 0.75) * (d.boss ? 9 : 1) * (1 - dist * 0.06) * (10 / (10 + this.stealth()));
-          if (R.chance(c)) { this.wake(m); if (dist > 1) this.say(`${cap(this.mname(m))} notices you!`, 'warn'); for (const o of this.lv.mons) if (!o.ally && o.k === m.k && cheb(o, m) <= 4) this.wake(o); }
+          if (R.chance(c)) { this.wake(m); if (dist > 1) this.say(`${cap(this.mname(m))} notices you!`, 'warn'); if (p.god === 'vesk') this.piety(-1); for (const o of this.lv.mons) if (!o.ally && o.k === m.k && cheb(o, m) <= 4) this.wake(o); }
           else this.train('stealth', 0.25);
         }
         if (m.state === 'wander' && R.chance(0.5)) this.shuffle(m, d);
@@ -980,7 +1020,7 @@
       const p = this.p, foe = this.hostiles().filter(o => !this.def(o).inert && o.state !== 'sleep').sort((a, b) => cheb(a, m) - cheb(b, m))[0];
       if (foe && cheb(foe, m) === 1) {
         if (this.rng.chance(this.hitChance(9 + d.hd * 1.3, this.def(foe).ev))) {
-          const n = Math.max(1, this.dmgRoll(d.dmg) - this.rng.int(0, this.def(foe).ac));
+          const n = Math.max(1, this.dmgRoll(d.dmg) * (p.god === 'orumai' ? 1 + p.piety / 200 : 1) - this.rng.int(0, this.def(foe).ac));
           this.fx.push({ type: 'lunge', who: m.id, x: foe.x, y: foe.y }); this.hurt(foe, n, 'phys', m);
         }
         return;
@@ -999,16 +1039,17 @@
         const w = this.weapon(); if (w.skill === 'long' && R.chance(0.25)) { this.say('You riposte!', 'good'); this.strike(m, { mult: 0.7 }); }
         return;
       }
-      if (p.equip.shield) { this.train('shields', 1); if (R.chance(this.blockChance())) { this.num(p, 'block', '#d0d0ff'); this.say(`You block ${this.mname(m)}.`, 'dim'); return; } }
+      if (p.equip.shield) { this.train('shields', 1); if (R.chance(this.blockChance())) { this.num(p, 'block', '#d0d0ff'); this.say(`You block ${this.mname(m)}.`, 'dim'); if (p.god === 'brannoc') this.piety(0.5); return; } }
       let n = this.dmgRoll(d.dmg * dmgScale(d) * (m.small ? 0.6 : 1) * (m.surge ? 1.5 : 1)); m.surge = false; n = Math.max(0, n - R.int(0, Math.round(this.ac() * 0.8)));
       if (d.el) n += this.resist(p, n * 0.3, d.el);
-      if (!n) { this.say(`${cap(this.mname(m))} hits your armour.`, 'dim'); this.num(p, '0', '#ccc'); return; }
+      if (!n) { this.say(`${cap(this.mname(m))} hits your armour.`, 'dim'); if (p.god === 'brannoc') this.piety(0.5); this.num(p, '0', '#ccc'); return; }
       this.say(`${cap(this.mname(m))} hits you for ${Math.round(n)}.`, 'hurt');
       this.hurt(p, n, 'phys', m);
       if (this.over) return;
       this.hook(m, 'onHit', p, n);
       if (d.poison && R.chance(0.5)) this.poison(p, d.poison);
       if (d.drain && !this.res('necro') && R.chance(0.35)) { if (!p.st.drain) this.say('The cold touch drains you.', 'bad'); this.afflict(p, 'drain', 10); }
+      if (p.st.thorns && m.hp > 0) this.hurt(m, n * 0.5, 'phys', p);
     }
     monShoot(m, d, foe, dmg, el, name, color, physical) {
       const R = this.rng;
@@ -1024,7 +1065,7 @@
       return true;
     }
     monCast(m, d, foe, k) {
-      const s = DC.MSPELLS[k], R = this.rng;
+      const s = DC.MSPELLS[k], R = this.rng; if (m.st.silence) return false;
       if (s.dmg) {
         if (!this.sees(m)) return false;
         this.monShoot(m, d, foe, 5 + d.hd * s.dmg, s.el, s.name, s.color);

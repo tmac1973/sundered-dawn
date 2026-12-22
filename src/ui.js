@@ -92,7 +92,7 @@
   function refresh() {
     const g = ui.g; if (!g) return;
     const p = g.p, r = DC.RACES[p.race], ab = DC.ABILITIES[r.ability], a = g.attackStats(true), foes = g.hostiles().sort((x, y) => cheb(x, p) - cheb(y, p)), spells = g.spells();
-    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', root: 'Stuck', drain: 'Drained' }).filter(([k]) => p.st[k]);
+    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', root: 'Stuck', drain: 'Drained', redhour: 'Red Hour', daybreak: 'Daybreak', vanish: 'Unseen', marked: 'Marked Hour', bulwark: 'Bulwark', thorns: 'Earth Stands', perfect: 'Perfect Hour', reshape: DC.MUTATIONS[p.shape]?.name || 'Reshaped' }).filter(([k]) => p.st[k]);
     const stat = (k, v, tip) => h('div', { title: tip }, h('b', {}, k), ' ' + v);
     fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`))),
       bar('hp', p.hp, g.maxHp(), 'HP'), bar('mp', p.mp, g.maxMp(), 'MP'), bar('xp', p.xp - DC.xpFor(p.lvl), DC.xpFor(p.lvl + 1) - DC.xpFor(p.lvl), 'XP'),
@@ -103,7 +103,8 @@
       p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), title: 'Fire at the nearest enemy (f)' }, h('kbd', {}, 'f'), 'Fire bow') : null,
       ...spells.slice(0, 9).map((k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `sp ${s.school}` + (p.mp < s.mp ? ' off' : ''), title: `${s.desc} Fail ${g.failChance(k)}%`, onclick: () => castSpell(k) }, h('kbd', {}, i + 1), s.name, h('small', {}, `${s.mp}mp`)); }),
       h('button', { class: p.cd ? 'off' : '', title: ab.desc, onclick: () => act('a') }, h('kbd', {}, 'a'), ab.name, p.cd ? h('small', {}, p.cd) : null),
-      p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : '');
+      p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : null,
+      p.god ? h('button', { class: p.piety < 70 ? 'off' : '', title: `${DC.GODS[p.god].big}: ${DC.GODS[p.god].bigDesc} Needs 70 piety, costs 50.`, onclick: () => act('V') }, h('kbd', {}, 'V'), DC.GODS[p.god].big) : '');
     fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), title: describeMon(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
     const boss = foes.find(m => g.def(m).unique); $('#boss').hidden = !boss; if (boss) fill($('#boss'), h('span', {}, g.def(boss).name), h('div', {}, h('i', { style: `width:${(boss.hp / boss.max) * 100}%` })));
     $('#place').textContent = `${DC.themeFor(g.place).name}, ${DC.placeName(g.place)}`;
@@ -130,7 +131,7 @@
     for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.');
     const tele = g.telegraphs.find(t => t.cells.some(c => c[0] === x && c[1] === y)); if (tele) out.push(tele.what || 'A grave-circle, about to erupt!');
     const c = g.lv.clouds.find(c => c.x === x && c.y === y); if (c) out.push(c.el === 'fire' ? 'Flames.' : 'Freezing fog.');
-    const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} ${DC.GODS[g.lv.altars[i]].power}: ${DC.GODS[g.lv.altars[i]].desc}` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.'][t]);
+    const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} Stand on it to read more.` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.'][t]);
     return out.join(' ');
   }
 
@@ -160,20 +161,22 @@
   function charWin() {
     const g = ui.g, p = g.p, res = ['rF', 'rC', 'rP', 'rN'].map(k => `${DC.PROPS[k]} ${g.prop(k)}`), god = p.god && DC.GODS[p.god];
     open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res.join(', ')), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
-      h('p', { class: 'god' }, god ? `${god.name}: ${god.passive} ${god.power}: ${god.desc} Piety ${Math.floor(p.piety)}.` : 'You follow no god. Altars can change that.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
+      h('p', { class: 'god' }, god ? `${god.name}, piety ${Math.floor(p.piety)}. ${god.passive}` : 'You follow no god. Altars can change that.'),
+      god && h('ul', {}, [`${god.power} (v, costs 25): ${god.desc}`, `${god.big} (V, needs 70, costs 50): ${god.bigDesc}`, `Likes: ${god.like}`, `Dislikes: ${god.dislike}`].map(t => h('li', {}, t))),
+      p.muts?.length > 0 && h('p', {}, 'Mutations: ' + p.muts.map(k => `${DC.MUTATIONS[k].name} (${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''})`).join(', ') + '.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
   }
   // Nothing is decided until the button is pressed, so reading an altar is free.
   function altarWin() {
     const g = ui.g, p = g.p, k = g.lv.altars[idx(p.x, p.y)], d = DC.GODS[k], mine = p.god === k, old = p.god && DC.GODS[p.god];
     const can = !mine || (p.gold >= 40 && p.piety < 100), yes = () => { if (can) { close(); g.pray(); after(); } };
-    open(d.name, h('div', { class: 'altar' }, icon('f_altar', d.tint, 'portrait'), h('div', {},
-      h('p', {}, h('b', { class: 'gold' }, 'Always: '), d.passive), h('p', {}, h('b', { class: 'gold' }, `${d.power} (v, costs 25 piety): `), d.desc), h('p', {}, h('b', { class: 'gold' }, 'Good for: '), d.suits),
+    open(d.name, h('div', { class: 'altar' }, DC.SPRITES[d.spr] ? icon(d.spr, '', 'portrait') : icon('f_altar', d.tint, 'portrait'), h('div', {},
+      h('p', {}, h('b', { class: 'gold' }, 'Always: '), d.passive), h('p', {}, h('b', { class: 'gold' }, `${d.power} (v, costs 25 piety): `), d.desc), h('p', {}, h('b', { class: 'gold' }, `${d.big} (V, needs 70 piety, costs 50): `), d.bigDesc), h('p', {}, h('b', { class: 'gold' }, 'Likes: '), d.like), h('p', {}, h('b', { class: 'gold' }, 'Dislikes: '), d.dislike), h('p', {}, h('b', { class: 'gold' }, 'Good for: '), d.suits),
       h('p', { class: 'dim' }, 'You start with 25 piety. Kills raise it, to 100 at most, and so does offering 40 gold at this god\'s altars.'),
       mine ? h('p', { class: 'god' }, `You already follow this god. Piety ${Math.floor(p.piety)}, gold ${p.gold}.`) : old && h('p', { class: 'bad' }, `You would leave ${old.name} and lose your ${Math.floor(p.piety)} piety. ${old.passive} ${old.power}: ${old.desc}`),
       h('div', { class: 'row' }, h('button', { class: 'go', disabled: !can, onclick: yes }, h('kbd', {}, 'y'), mine ? (p.piety >= 100 ? 'Piety is full' : p.gold < 40 ? 'Offering needs 40 gold' : 'Offer 40 gold (+15 piety)') : old ? 'Switch to this god' : 'Worship'), h('button', { onclick: close }, h('kbd', {}, 'n'), mine ? 'Leave' : 'Walk away')))), key => { if (key === 'y') yes(); else if (key === 'n') close(); });
   }
   function help() {
-    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a / v', 'Racial ability / invoke your god'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
     open('How to play', h('div', {}, h('p', {}, 'Go down ten floors, kill the Lich King, and take the Orb. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
       h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
   }
@@ -251,6 +254,7 @@
       case 'z': return spellWin();
       case 'a': { const a = DC.ABILITIES[DC.RACES[g.p.race].ability]; if (a.target && !g.p.cd) return aim(a.name, (x, y) => g.ability(x, y)); g.ability(); break; }
       case 'v': g.invoke(); break;
+      case 'V': g.invoke(true); break;
       case 'p': if (g.tile(g.p.x, g.p.y) === T.ALTAR) return altarWin(); g.pray(); break;
       case 'r': case '5': g.rest(); break;
       case 's': case '.': g.wait(); break;

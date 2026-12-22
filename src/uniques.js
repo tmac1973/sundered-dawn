@@ -10,7 +10,11 @@
   };
   const cache = {};
   // The numbers of a monster whose strength follows the floor it was placed on.
-  DC.defAt = (k, D) => { const d = M[k]; return !d.rank || !D ? d : (cache[`${k}|${D}`] ??= { ...d, ...DC.statsFor(d.rank, D, d.role), ...d.own }); };
+  // ahd: the hit dice of a summoned ally, which follow its summoner instead.
+  DC.defAt = (k, D, ahd) => {
+    if (ahd) return (cache[`${k}+${ahd}`] ??= (() => { const r = ROLES[M[k].role] || {}; return { ...M[k], hd: ahd, hp: Math.round(7 * ahd * (r.hp || 1)), ac: 2 + (ahd >> 1), ev: 9 + (ahd >> 2) + (r.ev || 0), dmg: Math.round((6 + 2 * ahd) * (r.dmg || 1)), speed: r.speed || 100 }; })());
+    const d = M[k]; return !d.rank || !D ? d : (cache[`${k}|${D}`] ??= { ...d, ...DC.statsFor(d.rank, D, d.role), ...d.own });
+  };
   // rank: normal, fair, lethal or guardian. own: numbers that replace the table.
   DC.addMonster = (k, name, spr, rank, D, role, extra = {}) => {
     M[k] = { name, spr, freq: 10, depth: [D, D], rank, role, ...DC.statsFor(rank, D, role), ...extra.own, ...extra };
@@ -43,6 +47,12 @@
   unique('huntsman', 'The Pale Huntsman', 'main', [3, 7], 'lethal', 'fast', { stalk: {} }, ['Run. It is better when you run.', 'Good. You have teeth.', 'A fair... hunt.'], { ranged: { dmg: 4, name: 'bone arrow', color: '#f2f2ff' }, own: { speed: 110 }, res: { cold: 1 } });
   unique('osk', 'Nine-Eyed Osk', 'main', [6, 8], 'lethal', 'caster', { gaze: { every: 5 } }, null, { fly: true, spells: ['drainbolt', 'frostbolt'], own: { speed: 80 } });
   unique('aldous', 'Sir Aldous the Late', 'main', [6, 8], 'lethal', 'guard', { riposte: { p: 0.8 } }, ['I am late. So, shortly, are you.', 'My oath outlives my flesh.', 'Relieved... of duty.'], { ...UND, drain: true });
+
+  // Allies that are only ever summoned.
+  const ally = (k, name, spr, role, extra) => (M[k] = { name, spr, role, hd: 3, hp: 20, ac: 3, ev: 10, dmg: 10, speed: 100, depth: [0, 0], freq: 0, ...extra });
+  ally('warden', 'warden beast', 'm_warden', 'guard', { scale: 1.25 });
+  ally('warbear', 'warbear', 'm_warbear', null, { scale: 1.15 });
+  ally('wolf', 'pack wolf', 'm_wolf', 'fast');
 
   // Chooses who is in this run and where. Depends only on the seed.
   DC.pickUniques = seed => {

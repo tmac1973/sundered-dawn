@@ -82,7 +82,7 @@ test('every potion, scroll, spell and ability runs', () => {
     if (k === 'raise') assert.ok(g.lv.mons.some(m => m.ally));
   }
   for (const race of Object.keys(DC.RACES)) { const g = arena({ race }), m = add(g, 'ogre', 31, 20); m.max = m.hp = 500; g.p.hp = 5; g.p.hp = g.maxHp(); assert.ok(g.ability(31, 20), race); assert.ok(g.p.cd > 0); }
-  for (const god of Object.keys(DC.GODS)) { const g = arena(); add(g, 'skeleton', 33, 20); g.p.god = god; g.p.piety = 50; assert.ok(g.invoke(), god); }
+  for (const god of Object.keys(DC.GODS)) { const g = arena({ bg: 'ranger' }); add(g, 'skeleton', 33, 20); g.p.god = god; g.p.piety = 50; assert.ok(g.invoke(), god); }
 });
 
 test('a bolt always hits a sleeping target', () => {

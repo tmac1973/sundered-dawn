@@ -430,11 +430,15 @@
   },
   "m_warbear": {
    "kind": "creature",
-   "prompt": "Summoned Warbear: a big brown bear in leather and iron war armour, roaring, standing."
+   "prompt": "Summoned Warbear: a big brown bear in leather and iron war armour, roaring, standing.",
+   "seed": 62839,
+   "pick": 1
   },
   "m_wolf": {
    "kind": "creature",
-   "prompt": "Summoned Wolf: a grey spirit wolf with faint teal glow, snarling."
+   "prompt": "Summoned Wolf: a grey spirit wolf with faint teal glow, snarling.",
+   "seed": 171907,
+   "pick": 1
   },
   "m_avatar": {
    "kind": "creature",
@@ -442,7 +446,9 @@
   },
   "m_warden": {
    "kind": "creature",
-   "prompt": "Warden Beast: a six-limbed shaggy green guardian beast with a wooden mask face and many carved hands on its back."
+   "prompt": "Warden Beast: a six-limbed shaggy green guardian beast with a wooden mask face and many carved hands on its back.",
+   "seed": 933583,
+   "pick": 1
   },
   "i_spear": {
    "kind": "item",

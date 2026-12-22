@@ -61,7 +61,8 @@ export function botTurn(g) {
   if (awake.length) {
     if (hp < 0.4) {
       if (inv('p_heal')) return g.use(inv('p_heal'));
-      if (p.god && p.piety >= 25) return g.invoke();
+      if (p.god && p.piety >= 70 && g.invoke(true)) return;
+      if (p.god && p.piety >= 25 && g.invoke()) return;
       if (['secondwind', 'siphon', 'stoneskin', 'blink'].includes(DC.RACES[p.race].ability) && !p.cd && g.ability()) return;
       if (inv('s_tele')) return g.use(inv('s_tele'));
       if (inv('s_blink')) return g.use(inv('s_blink'));
@@ -69,7 +70,8 @@ export function botTurn(g) {
     }
     const danger = awake.reduce((a, m) => a + g.def(m).hd, 0) > p.lvl * 1.3;
     if (danger) {
-      if (p.god && p.piety >= 60) return g.invoke();
+      if (p.god && p.piety >= 70 && awake.some(m => g.def(m).boss) && g.invoke(true)) return;
+      if (p.god && p.piety >= 60 && g.invoke()) return;
       for (const k of ['p_might', 'p_haste', 'p_stone', 'p_brill']) if (inv(k) && !p.st[k.slice(2)]) return g.use(inv(k));
     }
     if (!p.cd && ['charge', 'breath', 'scurry', 'spores'].includes(DC.RACES[p.race].ability)) { const m = g.nearest(); if (g.ability(m.x, m.y)) return; }
@@ -97,6 +99,8 @@ export function botTurn(g) {
     if (it.k === 'tome') return p.skills[it.school] || p.skills.spellcasting >= 3 ? g.use(it) : g.drop(it);
     if (['s_enchw', 's_encha', 'p_xp', 's_acq', 's_map'].includes(it.k) || (!g.known[it.k] && hp > 0.9)) return g.use(it);
   }
+  // Join a god that suits the background, when it knows where one stands.
+  if (!p.god) { const at = Object.entries(g.lv.altars).find(([i, k]) => g.lv.seen[i] && DC.GOD_FOR[p.bg].includes(k)); if (at) { const i = +at[0]; if (idx(p.x, p.y) === i) return g.pray(); if (g.travel(i % DC.W, (i / DC.W) | 0)) return; } }
   const r = g.explore();
   if (r === 'moved') return;
   if (r === 'done') {
