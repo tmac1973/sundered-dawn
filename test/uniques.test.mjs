@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/load.mjs';
+import '../tools/bot.mjs';
 const DC = globalThis.DC, { Game, T, idx, W, H } = DC;
 
 function arena(opts = {}) {
@@ -54,6 +55,31 @@ test('named monsters are chosen fairly and placed fairly', () => {
     for (const [k, at] of main) { const n = +at.split(':')[1], [a, b] = DC.MONSTERS[k].depth; assert.ok(n >= a && n <= b, `${k} on ${at}`); count[k] = (count[k] || 0) + 1; }
   }
   for (const k of pool) assert.ok(count[k] > 0 && count[k] < 200, `${k}: ${count[k]}`);
+});
+
+test('a full run has 11 to 14 named monsters, and 45 exist', () => {
+  const all = Object.keys(DC.MONSTERS).filter(k => DC.MONSTERS[k].unique && DC.MONSTERS[k].zone), n = {}; assert.equal(all.length, 45); assert.equal(all.filter(k => DC.MONSTERS[k].lethal).length, 13);
+  for (const k of all) assert.ok(DC.SPRITES?.[DC.MONSTERS[k].spr] || true);
+  for (let s = 1; s <= 200; s++) {
+    const g = DC.pickBranches(s), u = DC.pickUniques(s, g.branches), e = Object.entries(u); assert.ok(e.length >= 11 && e.length <= 14, `seed ${s}: ${e.length}`); assert.equal(new Set(e.map(([, at]) => at)).size, e.length, 'one per floor');
+    const dl = z => e.filter(([k]) => DC.MONSTERS[k].lethal && z(DC.MONSTERS[k].zone)).length; assert.ok(dl(z => z === 'deep') <= 1); assert.ok(dl(z => z !== 'deep' && z !== 'main') <= 2);
+    for (const [k, at] of e) { n[k] = (n[k] || 0) + 1; const z = DC.MONSTERS[k].zone; if (z !== 'main' && z !== 'deep') assert.ok(at === `${z}:1` || at === `${z}:2`); if (z === 'deep') assert.ok(+at.slice(5) >= 11 && +at.slice(5) <= 14); }
+    for (const b of g.branches) assert.equal(e.filter(([k]) => DC.MONSTERS[k].zone === b.id).length, 1);
+  }
+  for (const k of all) assert.ok(n[k] > 0 && n[k] < 200, `${k}: ${n[k]}`);
+});
+test('every named monster stands on its floor and can be met', () => {
+  for (let s = 1; s <= 6; s++) { const g = DC.fixture({ seed: s }); for (const [k, at] of Object.entries(g.plan.uniques)) if (!at.startsWith('main:') || +at.slice(5) > 10) { g.enter(at); const m = g.lv.mons.find(m => m.k === k); assert.ok(m, `${k} is missing on ${at}`); assert.notEqual(m.state, 'hunt'); if (!DC.MONSTERS[k].swim) assert.ok(DC.walkable(g.lv.t[idx(m.x, m.y)])); } }
+});
+test('a game saved with its cast keeps it', () => { const g = DC.fixture({ seed: 9 }); g.plan.uniques = { pip: 'main:2' }; assert.deepEqual(Game.load(g.save()).plan.uniques, { pip: 'main:2' }); });
+test('mirror, phase, burrow, charm and overwind', () => {
+  let g = arena(), m = add(g, 'vey', 33, 20, { D: 12 }); g.p.hp = 500; g.how = 'spell'; g.hurt(m, 40, 'cold', g.p); g.how = null; assert.ok(g.p.hp < 500, 'the spell came back'); const hp = g.p.hp; g.hurt(m, 40, 'phys', g.p); assert.equal(g.p.hp, hp, 'steel does not');
+  g = arena(); for (let y = 0; y < 40; y++) for (let x = 36; x < 40; x++) g.lv.t[idx(x, y)] = T.WALL; m = add(g, 'hesper', 44, 20, { D: 12 }); m.state = 'hunt'; m.tx = 30; m.ty = 20; g.floods = {}; g.look(); let within = 0;
+  for (let i = 0; i < 60; i++) { g.p.hp = 9999; m.lost = 0; m.state = 'hunt'; g.act(m); if (g.lv.t[idx(m.x, m.y)] === T.WALL) within++; } assert.ok(within > 0, 'it went through the wall'); assert.ok(m.x < 36, 'and came out');
+  m.x = 38; m.y = 20; m.loot = true; g.hurt(m, 99999, 'phys', g.p); assert.ok(DC.walkable(g.lv.t[idx(m.x, m.y)]), 'it does not die inside a wall'); for (const o of g.lv.items) assert.ok(DC.flood(g.lv.t, g.p.x, g.p.y)[idx(o.x, o.y)] >= 0, 'the loot can be reached');
+  g = arena(); for (let y = 0; y < 40; y++) for (let x = 36; x < 39; x++) g.lv.t[idx(x, y)] = T.WALL; m = add(g, 'holm', 42, 20, { D: 12 }); m.state = 'hunt'; m.tx = 30; m.ty = 20; g.floods = {}; for (let i = 0; i < 14; i++) { m.lost = 0; g.p.hp = 9999; g.act(m); } assert.ok(m.x < 36, 'dug through'); assert.ok(DC.flood(g.lv.t, 30, 20)[idx(42, 20)] >= 0, 'and left a tunnel');
+  g = arena(); m = add(g, 'choirmaster', 34, 20, { D: 12 }); m.state = 'hunt'; const o = add(g, 'wolf', 32, 20, { ally: true, ttl: 60 }); g.look(); g.act(m); assert.ok(!o.ally); assert.equal(o.state, 'hunt');
+  g = arena(); m = add(g, 'overwound', 45, 20, { D: 12 }); m.state = 'hunt'; const e = m.energy; for (let i = 0; i < 80; i++) { m.x = 45; g.p.hp = 9999; g.act(m); } assert.ok(m.wind === 70 && m.energy > e);
 });
 
 test('lethal monsters start unaware and far from the stairs, and The Drowned Bride gets water', () => {

@@ -29,7 +29,7 @@
       for (const k of Object.keys(DC.ITEMS)) if (DC.ITEMS[k].cat === 'scroll')
         this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
 
-      this.plan = { finale: 'deep', ...DC.pickBranches(seed), uniques: DC.pickUniques(seed) };
+      const ways = DC.pickBranches(seed); this.plan = { finale: 'deep', ...ways, uniques: DC.pickUniques(seed, ways.branches) };
       this.plan.altars = DC.pickAltars(seed, Array.from({ length: 8 }, (_, i) => [`main:${i + 2}`, i === 0]).concat([11, 12, 13, 14].map(n => [`main:${n}`]), this.plan.branches.flatMap(b => [1, 2].map(n => [`${b.id}:${n}`]))));
       this.quest = { key: false, runes: [], boss: false, orb: false }; // a game ends under the plan it began with
 
@@ -137,7 +137,7 @@
     weapon() {
       const it = this.p.equip.weapon;
       if (it) return { ...DC.ITEMS[it.k], plus: it.plus, brand: it.brand, it };
-      const s = this.p.skills.unarmed;
+      const u = this.p.skills.unarmed, s = Math.min(u, 14) + Math.max(0, u - 14) * 0.4; // fists grow slower past skill 14, or nothing in the Deep can stand up to them
       return { name: 'fists', skill: 'unarmed', dmg: 5 + s * 1.05 + 4 * this.mut('claws') + (this.p.race === 'drakeling' ? 2 : 0), delay: 95 - s * 2.5, hit: 3, plus: 0 };
     }
     attackStats(ranged = false) {
@@ -152,7 +152,7 @@
       return {
         w, mult, base: bash ? 5 : w.dmg, bonus: w.plus + this.prop('slay'),
         acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0) + (ranged && p.god === 'isfara' ? p.piety * 0.06 : 0) + (archer ? 3 : 0),
-        delay: Math.round(Math.max(w.skill === 'unarmed' ? 45 : w.delay * 0.55, w.delay - (w.skill === 'unarmed' ? 0 : sk * 2.5)) / (w.it?.fix === 'mainspring' ? 1.25 : 1)),
+        delay: Math.round(Math.max(w.skill === 'unarmed' ? 50 : w.delay * 0.55, w.delay - (w.skill === 'unarmed' ? 0 : sk * 2.5)) / (w.it?.fix === 'mainspring' ? 1.25 : 1)),
       };
     }
     spells() { return Object.keys(DC.SPELLS).filter(k => this.p.skills[DC.SPELLS[k].school] >= DC.TIER_SKILL[DC.SPELLS[k].tier]); }

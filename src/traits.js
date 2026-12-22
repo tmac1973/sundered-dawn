@@ -6,7 +6,7 @@
 //   onHurt(g, m, prm, dmg, el, src)   it was hurt and lives
 //   onDeath(g, m, prm, src)      it is about to die; return true to prevent that
 (() => {
-  const DC = globalThis.DC, { T, W, idx, DIRS } = DC, cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const DC = globalThis.DC, { T, W, idx, DIRS, walkable } = DC, cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   const cap = s => s[0].toUpperCase() + s.slice(1);
   // True once every n turns for this monster.
   const ready = (g, m, key, n) => { const c = (m.cds ??= {}); if (g.turn < (c[key] || 0)) return false; c[key] = g.turn + n; return true; };
@@ -138,5 +138,51 @@
       },
     },
   };
+
+  // ---- traits of the named monsters below floor 10 ----
+  const solid = v => v === T.WALL || v === T.PILLAR || v === T.DOOR, inner = (x, y) => x > 1 && y > 1 && x < W - 2 && y < DC.H - 2;
+  // One step straight towards a target, through anything that pass() allows.
+  function straight(g, m, to, pass) {
+    const opts = DIRS.map(([dx, dy]) => [m.x + dx, m.y + dy]).filter(([x, y]) => inner(x, y) && pass(g.tile(x, y)) && !g.monAt(x, y) && (x !== g.p.x || y !== g.p.y));
+    const d = ([x, y]) => Math.hypot(x - to.x, y - to.y); return opts.sort((a, b) => d(a) - d(b))[0];
+  }
+  Object.assign(DC.TRAITS, {
+    // Sends part of a spell back at the one who cast it.
+    mirror: { onHurt(g, m, prm, dmg, el, src) { if (g.how !== 'spell' || !g.isPlayer(src)) return; g.fx.push({ type: 'bolt', fx: m.x, fy: m.y, x: g.p.x, y: g.p.y, color: '#d8e8ff' }); const n = g.hurt(g.p, Math.max(1, dmg * (prm.share || 0.35)), el, m); g.say(`${name(g, m)} throws your spell back at you for ${n}!`, 'bad'); } },
+    // Walks through walls, but always comes out to fight.
+    phase: {
+      onTurn(g, m, prm, foe) {
+        const to = foe || { x: m.tx ?? g.p.x, y: m.ty ?? g.p.y }, inside = !walkable(g.tile(m.x, m.y)); if (!inside && cheb(m, to) <= 1) return false;
+        if (!inside && foe && g.sees(m) && g.rng.chance(0.4)) return false; // cast instead
+        const s = straight(g, m, to, v => walkable(v) || solid(v)), out = inside && cheb(m, to) <= 2 && straight(g, m, to, v => walkable(v)), n = out || s; if (!n) return false;
+        if (g.sees(m)) g.fx.push({ type: 'step', who: m.id, x: m.x, y: m.y }); [m.x, m.y] = n; return true;
+      },
+      onDeath(g, m) {
+        if (walkable(g.tile(m.x, m.y))) return; const d = DC.flood(g.lv.t, g.p.x, g.p.y); let best = -1;
+        d.forEach((v, i) => { if (v > 0 && walkable(g.lv.t[i]) && !g.monAt(i % W, (i / W) | 0) && (best < 0 || cheb({ x: i % W, y: (i / W) | 0 }, m) < cheb({ x: best % W, y: (best / W) | 0 }, m))) best = i; });
+        if (best >= 0) { m.x = best % W; m.y = (best / W) | 0; }
+      },
+    },
+    // Digs its own way when the open way is long.
+    burrow: {
+      onTurn(g, m, prm, foe) {
+        const to = foe || (m.tx == null ? null : { x: m.tx, y: m.ty }); if (!to || cheb(m, to) <= 1) return false;
+        const way = g.flood(to.x, to.y)[idx(m.x, m.y)]; if (way >= 0 && way <= cheb(m, to) * 2) return false;
+        const s = straight(g, m, to, v => walkable(v) || v === T.WALL || v === T.PILLAR || v === T.DOOR); if (!s) return false;
+        if (!walkable(g.tile(...s))) { g.setTile(...s, T.FLOOR); if (g.vis[idx(...s)] || cheb(m, g.p) < 8) { g.say(`Stone cracks. ${name(g, m)} digs straight towards you!`, 'warn'); g.interrupt = true; } }
+        g.step(m, s); g.look(); return true;
+      },
+    },
+    // Turns one of the player's allies.
+    charm: {
+      onTurn(g, m, prm, foe) {
+        const o = foe && g.lv.mons.filter(o => o.ally && cheb(o, m) <= 7 && g.sees(o)).sort((a, b) => b.hp - a.hp)[0]; if (!o || !ready(g, m, 'charm', prm.every || 7)) return false;
+        const who = g.mname(o); o.ally = false; o.summoned = true; o.met = true; o.state = 'hunt'; o.ttl = Math.min(o.ttl || 40, 40); g.say(`${name(g, m)} raises one finger, and ${who} turns to face you!`, 'bad'); g.interrupt = true; return true;
+      },
+    },
+    // Faster and faster while the hunt lasts.
+    overwind: { onTurn(g, m, prm, foe) { m.wind = Math.min(prm.max || 70, (m.wind || 0) + 1.5); m.energy += m.wind; if (foe && m.wind >= 30 && !m.told) { m.told = true; g.say(`${name(g, m)} ticks faster, and faster.`, 'bad'); } return false; } },
+  });
+
   DC.traitTools = { ready, name, cheb, inLiquid, cap };
 })();

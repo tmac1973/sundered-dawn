@@ -108,99 +108,147 @@
   },
   "u_lamplighter": {
    "kind": "creature",
-   "prompt": "The Lamplighter: a very tall thin faceless man in a long black coat and top hat, holding a long pole with a cold white lantern."
+   "prompt": "The Lamplighter: a very tall thin faceless man in a long black coat and top hat, holding a long pole with a cold white lantern.",
+   "seed": 42742,
+   "pick": 2
   },
   "u_hesper": {
    "kind": "creature",
-   "prompt": "Hesper Unborn: a translucent violet ghost child-shaped only in outline as a robed faceless adult spirit, trailing star-lit mist, hands folded."
+   "prompt": "Hesper Unborn: a translucent violet ghost child-shaped only in outline as a robed faceless adult spirit, trailing star-lit mist, hands folded.",
+   "seed": 790937,
+   "pick": 2
   },
   "u_cartographer": {
    "kind": "creature",
-   "prompt": "The Cartographer: a hunched robed scholar with a brass spyglass for an eye, wrapped in floating torn maps, ink-stained claws."
+   "prompt": "The Cartographer: a hunched robed scholar with a brass spyglass for an eye, wrapped in floating torn maps, ink-stained claws.",
+   "seed": 542378,
+   "pick": 1
   },
   "u_vey": {
    "kind": "creature",
-   "prompt": "Two-Shadow Vey: a slim assassin split down the middle, half white clothes half black clothes, two daggers, mirrored mask."
+   "prompt": "Two-Shadow Vey: a slim assassin split down the middle, half white clothes half black clothes, two daggers, mirrored mask.",
+   "seed": 245134,
+   "pick": 2
   },
   "u_shardmother": {
    "kind": "creature",
-   "prompt": "Mother of Shards: a towering figure made of broken jagged violet and white crystal pieces floating together, glowing cracks, many arms."
+   "prompt": "Mother of Shards: a towering figure made of broken jagged violet and white crystal pieces floating together, glowing cracks, many arms.",
+   "seed": 303835,
+   "pick": 1
   },
   "u_unlit": {
    "kind": "creature",
-   "prompt": "The Unlit Saint: a tall armoured saint statue in black stone robes, broken dark halo behind the head, hands in prayer, no face."
+   "prompt": "The Unlit Saint: a tall armoured saint statue in black stone robes, broken dark halo behind the head, hands in prayer, no face.",
+   "seed": 453328,
+   "pick": 2
   },
   "u_regret": {
    "kind": "creature",
-   "prompt": "Vorthas's Regret: a huge crawling mass of bones wearing a cracked golden crown, violet soul-fire in its ribs, two giant skeletal hands."
+   "prompt": "Vorthas's Regret: a huge crawling mass of bones wearing a cracked golden crown, violet soul-fire in its ribs, two giant skeletal hands.",
+   "seed": 998455,
+   "pick": 2
   },
   "u_honeycomb": {
    "kind": "creature",
-   "prompt": "Brother Honeycomb: a fat beekeeper monk with honeycomb growing out of his body and face, dripping golden honey, bees around him."
+   "prompt": "Brother Honeycomb: a fat beekeeper monk with honeycomb growing out of his body and face, dripping golden honey, bees around him.",
+   "seed": 830194,
+   "pick": 1
   },
   "u_splitdrone": {
    "kind": "creature",
-   "prompt": "The Split Drone: a giant wasp with two fused heads and four wings, amber and black armour, long stinger."
+   "prompt": "The Split Drone: a giant wasp with two fused heads and four wings, amber and black armour, long stinger.",
+   "seed": 248395,
+   "pick": 1
   },
   "u_vesperine": {
    "kind": "creature",
-   "prompt": "Vesperine: a deadly slender wasp-woman warrior, black and gold chitin armour, translucent wings, long needle lance."
+   "prompt": "Vesperine: a deadly slender wasp-woman warrior, black and gold chitin armour, translucent wings, long needle lance.",
+   "seed": 234324,
+   "pick": 1
   },
   "u_yrsa": {
    "kind": "creature",
-   "prompt": "Yrsa Coldhands: a muscular frost giantess with white braids, fur armour, huge ice-covered blue fists."
+   "prompt": "Yrsa Coldhands: a muscular frost giantess with white braids, fur armour, huge ice-covered blue fists.",
+   "seed": 658392,
+   "pick": 1
   },
   "u_glasshart": {
    "kind": "creature",
-   "prompt": "The Glass Hart: a noble stag made of clear pale-blue glass and ice, tall branching crystal antlers, glowing chest."
+   "prompt": "The Glass Hart: a noble stag made of clear pale-blue glass and ice, tall branching crystal antlers, glowing chest.",
+   "seed": 297930,
+   "pick": 1
   },
   "u_icething": {
    "kind": "creature",
-   "prompt": "The Thing in the Ice: a many-legged dark tentacled horror half covered in broken blue ice blocks, one red eye."
+   "prompt": "The Thing in the Ice: a many-legged dark tentacled horror half covered in broken blue ice blocks, one red eye.",
+   "seed": 249746,
+   "pick": 1
   },
   "u_bilge": {
    "kind": "creature",
-   "prompt": "Captain Bilge: a drowned pirate captain with a barnacled face, tricorn hat, rotten navy coat, rusty hook and cutlass."
+   "prompt": "Captain Bilge: a drowned pirate captain with a barnacled face, tricorn hat, rotten navy coat, rusty hook and cutlass.",
+   "seed": 501127,
+   "pick": 1
   },
   "u_undertow": {
    "kind": "creature",
-   "prompt": "Sister Undertow: a pale drowned nun with octopus tentacles under her dark green habit, webbed hands, calm smile."
+   "prompt": "Sister Undertow: a pale drowned nun with octopus tentacles under her dark green habit, webbed hands, calm smile.",
+   "seed": 97692,
+   "pick": 1
   },
   "u_bell": {
    "kind": "creature",
-   "prompt": "The Bell Below: a giant barnacled bronze church bell walking on many crab legs, one glowing blue eye inside the bell."
+   "prompt": "The Bell Below: a giant barnacled bronze church bell walking on many crab legs, one glowing blue eye inside the bell.",
+   "seed": 691664,
+   "pick": 2
   },
   "u_marten": {
    "kind": "creature",
-   "prompt": "Tick-Tock Marten: a sneaky clockwork weasel automaton of brass standing upright, wind-up key in its back, stolen coins in paws."
+   "prompt": "Tick-Tock Marten: a sneaky clockwork weasel automaton of brass standing upright, wind-up key in its back, stolen coins in paws.",
+   "seed": 708956,
+   "pick": 1
   },
   "u_unitnine": {
    "kind": "creature",
-   "prompt": "Unit Nine: a polished steel duelling automaton, slim humanoid robot of brass gears, two thin blades for arms, number-less blank faceplate with one red lens."
+   "prompt": "Unit Nine: a polished steel duelling automaton, slim humanoid robot of brass gears, two thin blades for arms, number-less blank faceplate with one red lens.",
+   "seed": 808445,
+   "pick": 1
   },
   "u_overwound": {
    "kind": "creature",
-   "prompt": "The Overwound: a large broken clockwork beast with springs bursting out, spinning gears, red hot steam vents, four piston legs."
+   "prompt": "The Overwound: a large broken clockwork beast with springs bursting out, spinning gears, red hot steam vents, four piston legs.",
+   "seed": 413419,
+   "pick": 2
   },
   "u_holm": {
    "kind": "creature",
-   "prompt": "Digger Holm: a broad undead miner covered in grave dirt, shovel claws, lantern on a leather cap, grey skin."
+   "prompt": "Digger Holm: a broad undead miner covered in grave dirt, shovel claws, lantern on a leather cap, grey skin.",
+   "seed": 812084,
+   "pick": 1
   },
   "u_ossia": {
    "kind": "creature",
-   "prompt": "Lady Ossia: an elegant skeleton noblewoman in a high-collared ivory gown made of ribs and bone lace, bone fan."
+   "prompt": "Lady Ossia: an elegant skeleton noblewoman in a high-collared ivory gown made of ribs and bone lace, bone fan.",
+   "seed": 941591,
+   "pick": 1
   },
   "u_choirmaster": {
    "kind": "creature",
-   "prompt": "The Choirmaster: a tall skeletal conductor in a black tailcoat holding a baton, several small ghost skulls singing around him."
+   "prompt": "The Choirmaster: a tall skeletal conductor in a black tailcoat holding a baton, several small ghost skulls singing around him.",
+   "seed": 720071,
+   "pick": 2
   },
   "u_puck": {
    "kind": "creature",
-   "prompt": "Puck-of-the-Pins: a mischievous small fae trickster in a leaf jacket covered with pins, pointed ears, wicked grin, giant sewing needle."
+   "prompt": "Puck-of-the-Pins: a mischievous small fae trickster in a leaf jacket covered with pins, pointed ears, wicked grin, giant sewing needle.",
+   "seed": 49304,
+   "pick": 1
   },
   "u_greenteeth": {
    "kind": "creature",
-   "prompt": "Greenteeth: a horrible green river hag with long wet weed hair, big sharp green teeth, long clawed fingers."
+   "prompt": "Greenteeth: a horrible green river hag with long wet weed hair, big sharp green teeth, long clawed fingers.",
+   "seed": 538857,
+   "pick": 1
   },
   "u_lasthound": {
    "kind": "creature",

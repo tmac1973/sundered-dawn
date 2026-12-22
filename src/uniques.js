@@ -48,6 +48,36 @@
   unique('osk', 'Nine-Eyed Osk', 'main', [6, 8], 'lethal', 'caster', { gaze: { every: 5 } }, null, { fly: true, spells: ['drainbolt', 'frostbolt'], own: { speed: 80 } });
   unique('aldous', 'Sir Aldous the Late', 'main', [6, 8], 'lethal', 'guard', { riposte: { p: 0.8 } }, ['I am late. So, shortly, are you.', 'My oath outlives my flesh.', 'Relieved... of duty.'], { ...UND, drain: true });
 
+  // ---- named monsters of the Deep and of the branches ----
+  const far = [11, 14], spot = [1, 2];
+  unique('lamplighter', 'The Lamplighter', 'deep', far, 'fair', 'caster', { gaze: { el: 'fire', color: '#ffd24a' } }, ['One lamp left to light. Hold still.', 'You are guttering, friend. So am I.', 'Who will do... the rounds...'], { spells: ['firebolt'], res: { fire: 1 } });
+  unique('hesper', 'Hesper Unborn', 'deep', far, 'fair', 'caster', { phase: {} }, ['Is this what a floor is?', 'I had not started yet! I had not started!', 'Oh. That was all of it?'], { ...UND, spells: ['drainbolt'], drain: true });
+  unique('cartographer', 'The Cartographer', 'deep', far, 'fair', null, { relentless: {}, callkin: { k: 'shardhound', n: 2, max: 4, every: 20, say: 'The Cartographer marks you on the map, and something reads it.' } }, ['You are here. See? I drew you.', 'You are off the edge now!', 'Unmapped... at last.'], { corpse: true });
+  unique('vey', 'Two-Shadow Vey', 'deep', far, 'fair', 'fast', { mirror: {} }, ['One of us is behind you.', 'Wrong one.', 'Both... of us...'], { corpse: true });
+  unique('shardmother', 'Mother of Shards', 'deep', far, 'fair', 'brute', { splitdeath: { k: 'shardhound', n: 3 } }, null, { res: { pois: 2, elec: 1 } });
+  unique('unlit', 'The Unlit Saint', 'deep', far, 'lethal', 'caster', { silence: { free: true, every: 9 }, dim: {} }, ['Hush. The light is asleep. Leave it so.', 'I prayed for this dark. Every day, I prayed.', 'Is that... morning?'], { spells: ['drainbolt'], drain: true, res: { pois: 2, necro: 2 } });
+  unique('regret', 'Vorthas\'s Regret', 'deep', far, 'lethal', 'brute', { relentless: {} }, ['He made me carry it, so he could sit.', 'Heavier. You make it heavier.', 'Put it... down... now.'], { ...UND, own: { speed: 80 }, scale: 1.35 });
+
+  const at = (zone, k, name, rank, role, traits, lines, extra = {}) => unique(k, name, zone, spot, rank, role, traits, lines, { branch: zone, ...extra });
+  at('hive', 'honeycomb', 'Brother Honeycomb', 'fair', 'caster', { heal: { n: 0.25 } }, ['They let me stay. They will let you stay.', 'Sisters! He is spilling me!', 'So sweet. So... quiet.'], { ranged: { dmg: 4, name: 'gob of venom', color: '#a8e05a', poison: 4 }, res: { pois: 2 } });
+  at('hive', 'splitdrone', 'The Split Drone', 'fair', null, { splitdeath: { rebirth: true, k: 'drone', n: 2, say: 'The Split Drone comes apart at the seam, and the other half gets up!' } }, null, { fly: true, poison: 4, res: { pois: 1 } });
+  at('hive', 'vesperine', 'Vesperine', 'lethal', 'fast', { stalk: {} }, ['The queen asked for something fresh.', 'Good! Fight! It keeps the blood warm.', 'Tell her... I was fastest.'], { fly: true, poison: 6, res: { pois: 2 } });
+  at('rime', 'yrsa', 'Yrsa Coldhands', 'fair', 'brute', { knockback: { n: 3 } }, ['Shake my hand, stranger.', 'Ha! That one I felt!', 'Warm... finally warm.'], { el: 'cold', corpse: true, res: { cold: 2, fire: -1 } });
+  at('rime', 'glasshart', 'The Glass Hart', 'fair', 'fast', { mirror: {}, charge: { say: 'lowers its antlers of ice and charges' } }, null, { res: { cold: 2, fire: -1 } });
+  at('rime', 'icething', 'The Thing in the Ice', 'lethal', 'guard', { burrow: {} }, null, { el: 'cold', scale: 1.35, res: { cold: 2, pois: 1 } });
+  at('temple', 'bilge', 'Captain Bilge', 'fair', 'guard', { rally: {} }, ['All hands! All dead hands!', 'We have been sunk before, lads!', 'Down... with the ship.'], { ...UND, swim: true, escort: 'drowned', escorts: 3 });
+  at('temple', 'undertow', 'Sister Undertow', 'fair', 'caster', { waterambush: {} }, ['Kneel at the edge, child. Closer.', 'The water forgives. I do not!', 'Under... and under...'], { swim: true, spells: ['waterbolt'], res: { cold: 1 } });
+  at('temple', 'bell', 'The Bell Below', 'lethal', 'caster', { silence: { free: true, every: 8, turns: 5 } }, null, { swim: true, spells: ['waterbolt'], own: { speed: 70 }, res: { pois: 2, elec: 1, cold: 1 } });
+  at('clock', 'marten', 'Tick-Tock Marten', 'fair', 'fast', { steal: {} }, ['Tick. Yours. Tock. Mine.', 'Hey! That spring was important!', 'Tick...'], { res: { pois: 2, elec: -1 } });
+  at('clock', 'unitnine', 'Unit Nine', 'fair', 'guard', { riposte: { p: 0.75 } }, ['Intruder. Please miss me.', 'Damage noted. Damage noted. Damage noted.', 'Request... relief... unit.'], { res: { pois: 2, necro: 2, elec: -1 } });
+  at('clock', 'overwound', 'The Overwound', 'lethal', null, { relentless: {}, overwind: {} }, null, { own: { speed: 70 }, res: { pois: 2, necro: 2, elec: -1 } });
+  at('garden', 'holm', 'Digger Holm', 'fair', 'brute', { burrow: {}, dig: { every: 14 } }, ['Got your measurements already, I have.', 'Mind the edges! I just cut those!', 'Deeper... than I like.'], { corpse: true });
+  at('garden', 'ossia', 'Lady Ossia', 'fair', 'caster', { raise: { n: 3 } }, ['A guest! Someone find him a chair. And a coffin.', 'My guests will see you out!', 'How rude... how very...'], { ...UND, spells: ['drainbolt'] });
+  at('garden', 'choirmaster', 'The Choirmaster', 'lethal', 'caster', { charm: {}, raise: { n: 2, every: 9 } }, ['From the top. And this time, with feeling.', 'You are flat. I will fix that.', 'And... rest.'], { ...UND, spells: ['drainbolt'], drain: true });
+  at('fae', 'puck', 'Puck-of-the-Pins', 'fair', 'fast', { steal: { p: 0.6 } }, ['Pins and pennies, pins and pennies! Yours!', 'Ow! No fair! I was cheating!', 'You win... keep the pins.'], { corpse: true });
+  at('fae', 'greenteeth', 'Greenteeth', 'fair', null, { waterambush: {}, grab: {} }, ['Come and see the pretty weeds.', 'It bites! The little fish bites!', 'Cold... so cold up here.'], { swim: true, poison: 5, corpse: true });
+  at('fae', 'lasthound', 'The Hunt\'s Last Hound', 'lethal', 'fast', { stalk: {}, relentless: {} }, null, { scale: 1.3, own: { speed: 115 }, res: { cold: 1 } });
+
   // Allies that are only ever summoned.
   const ally = (k, name, spr, role, extra) => (M[k] = { name, spr, role, hd: 3, hp: 20, ac: 3, ev: 10, dmg: 10, speed: 100, depth: [0, 0], freq: 0, ...extra });
   ally('warden', 'warden beast', 'm_warden', 'guard', { scale: 1.25 });
@@ -58,10 +88,11 @@
   ally('wolf', 'pack wolf', 'm_wolf', 'fast');
 
   // Chooses who is in this run and where. Depends only on the seed.
-  DC.pickUniques = seed => {
+  DC.pickUniques = (seed, branches = []) => {
     const R = new DC.Rng(DC.hashSeed(seed, 'uniques')), out = {};
+    let lethal = 0;
     const choose = (zone, n, maxLethal, places) => {
-      let lethal = 0; const used = new Set();
+      lethal = 0; const used = new Set();
       for (const k of R.shuffle(Object.keys(M).filter(k => M[k].unique && M[k].zone === zone))) {
         if (n <= 0) break; if (M[k].lethal && lethal >= maxLethal) continue;
         const free = places(M[k]).filter(p => !used.has(p)); if (!free.length) continue;
@@ -69,6 +100,9 @@
       }
     };
     choose('main', R.int(5, 7), R.chance(0.35) ? 2 : 1, d => Array.from({ length: d.depth[1] - d.depth[0] + 1 }, (_, i) => `main:${d.depth[0] + i}`));
+    // Below floor 10: two or three in the Deep, and one in each branch. At most one of the Deep and two of the branches are deadly.
+    choose('deep', R.int(2, 3), 1, () => [11, 12, 13, 14].map(n => `main:${n}`));
+    let deadly = 2; for (const { id } of branches) { choose(id, 1, deadly > 0 ? 1 : 0, () => [`${id}:1`, `${id}:2`]); deadly -= lethal; }
     return out;
   };
 })();
