@@ -41,6 +41,9 @@ test('nothing carries you through the shut door', () => {
   for (let i = 0; i < 40; i++) { g.p.x = x; g.p.y = y + 1; g.floods = {}; g.look(); g.p.mp = 99; g.p.hp = g.maxHp(); if (i % 4 === 0) g.cast('sundering', x, y); else if (i % 4 === 1) g.cast('blink'); else if (i % 4 === 2) g.teleport(g.p, 14, 99); else { g.p.cd = 0; g.ability(x, y - 3); } assert.ok(!inside()); }
   assert.equal(g.lv.t[h.door], T.RUNEDOOR); goTo(g, h.door + W); assert.equal(g.move(0, -1), false); g.quest.runes = ['a', 'b', 'c']; assert.ok(g.move(0, -1)); assert.equal(g.lv.t[h.door], T.OPEN); assert.equal(Game.load(g.save()).lv.t[h.door], T.OPEN);
 });
+test('a master necromancer hurts the undead for half, a novice not at all', () => {
+  for (const [skill, hurts] of [[11, false], [12, true]]) { const g = DC.fixture({ seed: 4, bg: 'necromancer' }), p = g.p; g.lv.mons = []; p.skills.necro = skill; p.skills.spellcasting = 25; const i = DC.DIRS.map(([a, b]) => [p.x + a, p.y + b]).find(([x, y]) => DC.walkable(g.tile(x, y))), m = g.makeMon('zombie', ...i, { state: 'sleep', hp: 900, max: 900 }); g.lv.mons.push(m); g.look(); for (let k = 0; k < 6 && m.hp === 900; k++) { p.hp = 999; p.mp = 40; g.cast('drainlife', ...i); } assert.equal(m.hp < 900, hurts, `skill ${skill}`); }
+});
 test('the Eclipse breaks into shards, and they must fall together', () => {
   const g = arena(); g.levels['main:15'] = g.lv; g.place = 'main:15'; const m = add(g, 'eclipse', 33, 20); g.dropAt(30, 20, g.makeItem('orb')); g.pickup(); assert.ok(!g.quest.orb, 'not yet');
   g.hurt(m, 99999, 'phys', g.p); let s = g.lv.mons.filter(m => m.k === 'eclipseshard'); assert.equal(s.length, 3); g.hurt(s[0], 99999, 'phys', g.p); assert.equal(g.lv.mons.filter(m => m.k === 'eclipseshard').length, 2);
@@ -65,4 +68,11 @@ test('Deep monsters: dimming, pulling, silence, and the brand of your own weapon
 test('floors 1 to 10 never see a monster from the Deep', () => {
   const g = new Game({ seed: 1 }), R = new DC.Rng(3), old = new Set(); for (let n = 1; n <= 10; n++) for (let i = 0; i < 400; i++) old.add(g.pickMon(R, `main:${n}`)); for (const k of old) assert.ok(DC.MONSTERS[k].depth[0] <= 10, k);
   const low = new Set(); for (let n = 11; n <= 15; n++) for (let i = 0; i < 400; i++) low.add(g.pickMon(R, `main:${n}`)); for (const k of ['pilgrim', 'shardhound', 'lighteater', 'unmade', 'gwisp', 'mirrorshade', 'choir', 'colossus']) assert.ok(low.has(k), k);
+});
+
+test('the game stays quick: a crowded turn under 30 ms, a new floor under 300 ms', () => {
+  const g = DC.fixture({ seed: 8 }), p = g.p, mid = a => a.sort((x, y) => x - y)[a.length >> 1], t = [], f = []; g.enter('main:12'); for (let y = 8; y < 32; y++) for (let x = 15; x < 45; x++) g.lv.t[DC.idx(x, y)] = DC.T.FLOOR;
+  p.x = 30; p.y = 20; g.lv.mons = []; const kinds = ['pilgrim', 'lighteater', 'shardhound', 'gwisp', 'unmade']; for (let i = 0; i < 22; i++) g.lv.mons.push(g.makeMon(kinds[i % 5], 25 + (i % 11), i < 11 ? 16 : 24, { state: 'hunt' })); g.floods = {}; g.look(); assert.equal(g.threats().length, 22);
+  for (let i = 0; i < 25; i++) { p.hp = 9999; const a = performance.now(); g.wait(); t.push(performance.now() - a); } assert.ok(mid(t) < 30, `${mid(t).toFixed(1)} ms a turn`);
+  for (const b of g.plan.branches) for (let n = 1; n <= 3; n++) { const a = performance.now(); g.enter(`${b.id}:${n}`); f.push(performance.now() - a); } assert.ok(mid(f) < 300, `${mid(f).toFixed(1)} ms a floor`); console.log(`turn ${mid(t).toFixed(1)} ms, floor ${mid(f).toFixed(1)} ms, slowest floor ${Math.max(...f).toFixed(1)} ms`);
 });

@@ -8,6 +8,8 @@
     "balance": "node tools/bot.mjs 3",
     "balance:check": "node tools/bot.mjs 8 --check",
     "balance:deep": "node tools/bot.mjs --deep --check",
+    "balance:wide": "node tools/bot.mjs --wide",
+    "balance:gods": "node tools/bot.mjs --gods",
     "gen": "python3 tools/gen_sprites.py"
   }
 }

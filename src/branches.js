@@ -159,7 +159,7 @@
       soften: (g, m) => (g.tile(m.x, m.y) === T.WATER ? 0 : 1),
       onTurn(g, m, prm, foe) {
         if (!foe || !g.isPlayer(foe) || !g.sees(m)) return false;
-        if (ready(g, m, 'wave', 7)) { const across = g.rng.chance(0.5), cells = []; for (const s of [-1, 0, 1]) for (const k of [1, -1]) for (let n = k > 0 ? 0 : 1; n < 12; n++) { const x = foe.x + (across ? n * k : s), y = foe.y + (across ? s : n * k); if (!walkable(g.tile(x, y), true)) break; cells.push([x, y]); } g.telegraph({ x: foe.x, y: foe.y, turns: 3, rad: 1, cells, share: 0.2, el: 'phys', color: '#5fd8e8', cause: 'crushed by a wave', what: 'A wave is about to break here!', hit: 'A wall of water breaks over you!' }, 'The water draws back, and rises. A wave! Get out of its way!'); return true; }
+        if (ready(g, m, 'wave', 9)) { const across = g.rng.chance(0.5), cells = []; for (const s of [-1, 0, 1]) for (const k of [1, -1]) for (let n = k > 0 ? 0 : 1; n < 12; n++) { const x = foe.x + (across ? n * k : s), y = foe.y + (across ? s : n * k); if (!walkable(g.tile(x, y), true)) break; cells.push([x, y]); } g.telegraph({ x: foe.x, y: foe.y, turns: 3, rad: 1, cells, share: 0.2, el: 'phys', color: '#5fd8e8', cause: 'crushed by a wave', what: 'A wave is about to break here!', hit: 'A wall of water breaks over you!' }, 'The water draws back, and rises. A wave! Get out of its way!'); return true; }
         if (cheb(m, foe) > 2 && ready(g, m, 'drag', 9)) { g.pullPlayer(m, 3, 'A rope of water takes you by the ankle and pulls!'); return true; }
         return false;
       },

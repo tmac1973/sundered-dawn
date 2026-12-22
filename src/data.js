@@ -191,7 +191,7 @@
     drainlife: { name: 'Siphon', school: 'necro', tier: 0, mp: 2, target: 'bolt', el: 'necro', dice: 2, die: p => 3 + p / 8, leech: 0.4, desc: 'Drains life and gives you some of it.' },
     raise: { name: 'Raise Dead', school: 'necro', tier: 1, mp: 3, target: 'self', desc: 'Corpses in view rise and fight for you.' },
     terror: { name: 'Terror', school: 'necro', tier: 2, mp: 5, target: 'self', desc: 'Everything in view flees or freezes.' },
-    bonenova: { name: 'Harvest', school: 'necro', tier: 3, mp: 9, target: 'self', el: 'necro', desc: 'Rips the life from everything in view.' },
+    bonenova: { name: 'Harvest', school: 'necro', tier: 3, mp: 9, target: 'self', el: 'necro', desc: 'Rips the life from everything in view. From Necromancy 12, your spells hurt even the undead, for half.' },
     lichdom: { name: 'Lichdom', school: 'necro', tier: 4, mp: 13, target: 'self', desc: 'For 20 turns, damage takes your mana before your health.' },
     missile: { name: 'Magic Missile', school: 'arcane', tier: 0, mp: 1, target: 'bolt', el: 'arcane', dice: 2, die: p => 2 + p / 8, sure: true, desc: 'Never misses. Nothing resists it.' },
     blink: { name: 'Blink', school: 'arcane', tier: 1, mp: 3, target: 'self', desc: 'Hop a short way, away from enemies.' },

@@ -124,7 +124,9 @@ export function botTurn(g) {
     if (known.includes('raise') && g.raisable().length && awake.length && p.mp > 5) { if (g.cast('raise')) return; }
     const allies = g.lv.mons.filter(m => m.ally).length, call = awake.length && known.filter(k => DC.SPELLS[k].call && allies + DC.SPELLS[k].call.n <= 6).pop(); if (call && allies < 4 && g.cast(call)) return;
     if (awake.length) for (const [k, st, n] of [['lichdom', 'lichdom', 1], ['tempest', 'tempest', 2], ['static', 'static', 1], ['abszero', '-', 3]]) if (known.includes(k) && !p.st[st] && awake.length >= n && (k !== 'lichdom' || hp < 0.5) && g.cast(k)) return;
-    const at = known.filter(k => DC.SPELLS[k].target !== 'self' && !(DC.SPELLS[k].target === 'ball' && cheb(m, p) <= DC.SPELLS[k].rad)).sort((a, b) => DC.SPELLS[b].tier - DC.SPELLS[a].tier);
+    const down = g.depth > 10, grip = p.skills.necro >= 12, use = k => !down || !(g.def(m).res?.[DC.SPELLS[k].el] >= 2) || (grip && DC.SPELLS[k].el === 'necro'); // floors 1-10 keep the old habits, so their figures can be compared
+    if (down && known.includes('bonenova') && awake.some(o => grip || !(g.def(o).res?.necro >= 2)) && g.cast('bonenova')) return;
+    const at = known.filter(k => DC.SPELLS[k].target !== 'self' && use(k) && !(DC.SPELLS[k].target === 'ball' && cheb(m, p) <= DC.SPELLS[k].rad)).sort((a, b) => DC.SPELLS[b].tier - DC.SPELLS[a].tier);
     if (at.length && p.skills.spellcasting >= 2) { const big = awake.length > 1 || g.def(m).hd > 5; if (g.cast(big ? at[0] : at[at.length - 1], m.x, m.y)) return; }
     if (g.autofight()) return;
     return g.wait();
@@ -204,6 +206,17 @@ export function deepJobs(n = 20) {
   for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }
   return jobs;
 }
+// Every background with every race, and the same number of games for each god. Both start on floor 11.
+export function wideJobs(n = 3) {
+  const jobs = [], gods = Object.keys(DC.GODS); let i = 0;
+  for (const bg of [...CORE_BG, ...NEW_BG]) for (const race of CORE_RACE) for (let s = 0; s < n; s++) jobs.push({ fixture: true, bg, race, god: gods[i % gods.length], seed: 20000 + i++ });
+  return jobs;
+}
+export function godJobs(n = 60) {
+  const jobs = [], bgs = [...CORE_BG, ...NEW_BG];
+  for (const god of Object.keys(DC.GODS)) for (let s = 0; s < n; s++) jobs.push({ fixture: true, bg: bgs[s % bgs.length], race: CORE_RACE[(s + ((s / 12) | 0)) % CORE_RACE.length], god, seed: 30000 + s * 7 });
+  return jobs;
+}
 export function report(rs) {
   const count = (key, list = rs) => Object.entries(list.reduce((o, r) => ((o[r[key]] = (o[r[key]] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]), dead = rs.filter(r => r.cause && !r.win);
   console.log({ games: rs.length, wins: rs.filter(r => r.win).length, stuck: rs.filter(r => r.stuck).length, avgTurns: Math.round(rs.reduce((a, r) => a + r.turn, 0) / rs.length) });
@@ -218,6 +231,12 @@ export function report(rs) {
 const { isMainThread, parentPort, workerData } = await import('node:worker_threads');
 if (!isMainThread && workerData === 'bot') parentPort.on('message', ([i, job]) => { try { parentPort.postMessage([i, runJob(job)]); } catch (e) { e.message += ` in ${JSON.stringify(job)}`; throw e; } });
 else if (process.argv[1]?.endsWith('bot.mjs')) {
+  if (process.argv.includes('--wide') || process.argv.includes('--gods')) {
+    const n = +process.argv.slice(2).find(a => /^\d+$/.test(a)), rs = await playAll(process.argv.includes('--wide') ? wideJobs(n || 3) : godJobs(n || 60)); report(rs);
+    const by = key => Object.entries(Object.groupBy(rs, r => r[key])).map(([k, a]) => `${k} ${a.filter(r => r.win).length}/${a.length}`).join('  '), side = rs.filter(r => r.cause && !r.win && !r.place.startsWith('main'));
+    console.log('escaped by god:', by('god')); console.log('deaths in branches:', Object.entries(Object.groupBy(side, r => r.place.split(':')[0])).map(([k, a]) => `${k} ${a.length} (${(100 * a.length / side.length).toFixed(0)}%)`).join('  '));
+    process.exit();
+  }
   if (process.argv.includes('--deep')) {
     const rs = await playAll(deepJobs(+process.argv.slice(2).find(a => /^\d+$/.test(a)) || 20)); report(rs);
     const won = (100 * rs.filter(r => r.win).length) / rs.length, orb = (100 * rs.filter(r => r.orb).length) / rs.length;

@@ -115,7 +115,7 @@
     sight() { const p = this.p, s = VIEW + (p.god === 'isfara' ? 2 : 0); return p.st.dim ? Math.min(s, p.dimTo || 5) : s; }
     stat(k) { return this.p[k] + this.prop(k); }
     maxHp() { const p = this.p; return Math.round((13 + p.lvl * 5 + p.skills.fighting * (1.5 + p.lvl * 0.1)) * DC.RACES[p.race].hp) + this.prop('hp'); }
-    maxMp() { const p = this.p; return Math.max(1, Math.round((p.lvl * 1.1 + p.skills.spellcasting * 1.5 + this.stat('int') / 4) * DC.RACES[p.race].mp) + this.prop('mp')); }
+    maxMp() { const p = this.p; return Math.max(1, Math.round((p.lvl * 1.1 + p.skills.spellcasting * 1.5 + Math.max(0, p.skills.spellcasting - 10) * 3 + this.stat('int') / 4) * DC.RACES[p.race].mp) + this.prop('mp')); }
     enc() {
       let e = 0;
       for (const it of Object.values(this.p.equip)) if (it) e += DC.ITEMS[it.k].enc || 0;
@@ -696,7 +696,9 @@
       if (R.chance(this.failChance(k) / 100)) { this.noise(loud); this.say(`You fumble ${s.name}.`, 'warn'); this.spend(100); return true; }
       const pw = this.power(s.school), color = EL_COLOR[s.el], roll = () => R.dice(s.dice, s.die(pw));
       const zap = (m, dmg) => {
-        this.how = 'spell'; const got = this.hurt(m, Math.max(1, dmg - R.int(0, this.def(m).ac >> 1)), s.el, p); this.how = null;
+        // A master of necromancy can hurt even the undead, for half.
+        const grip = s.el === 'necro' && p.skills.necro >= 12 && this.def(m).res?.necro >= 2; if (grip) dmg /= 2;
+        this.how = 'spell'; const got = this.hurt(m, Math.max(1, dmg - R.int(0, this.def(m).ac >> 1)), grip ? 'arcane' : s.el, p); this.how = null;
         if (s.slow && m.hp > 0 && R.chance(0.5)) this.afflict(m, 'slow', s.slow);
         if (s.leech && !this.def(m).undead) this.heal(got * s.leech);
         return got;
