@@ -111,6 +111,34 @@ test('a save with every floor visited is small and quick, and loads the same', (
   g.save(); const at = performance.now(), s = g.save(), took = performance.now() - at; assert.ok(s.length < 4e6, `${s.length} bytes`); assert.ok(took < 50, `${took} ms`); const b = Game.load(s); assert.deepEqual(b.lv.t, g.lv.t); for (const k in g.levels) { assert.deepEqual(b.levels[k].t, g.levels[k].t); if (k !== g.place) assert.deepEqual(b.levels[k].seen, g.levels[k].seen); assert.equal(b.levels[k].mons.length, g.levels[k].mons.length); }
   const plain = JSON.parse(s); for (const k in plain.levels) { plain.levels[k].t = g.levels[k].t; plain.levels[k].seen = g.levels[k].seen; } assert.deepEqual(Game.load(JSON.stringify(plain)).lv.t, g.lv.t, 'older saves hold plain lists');
 });
+test('a grave opens once, only for the living, and can be filled in', () => {
+  const g = arena(); g.lv.graves = [{ at: idx(33, 20), open: 0 }]; const kill = (k, x) => { const m = add(g, k, x, 22); g.hurt(m, 9999, 'phys', g.p); };
+  kill('skeleton', 34); assert.equal(g.lv.graves[0].open, 0); kill('ogre', 40); assert.equal(g.lv.graves[0].open, 0, 'too far'); kill('ogre', 34); assert.equal(g.lv.graves[0].open, 1); assert.equal(g.lv.mons.filter(m => m.k === 'gravedead').length, 1); kill('ogre', 34); assert.equal(g.lv.mons.filter(m => m.k === 'gravedead').length, 1);
+  g.lv.mons = []; g.p.x = 32; g.floods = {}; g.look(); g.move(1, 0); assert.equal(g.lv.graves[0].open, 2); kill('ogre', 34); assert.equal(g.lv.mons.length, 0);
+  for (let seed = 1; seed <= 20; seed++) { const v = visit('garden', 1 + (seed % 3), { seed }); assert.ok(v.lv.graves.length >= 12, `${v.place} ${seed}: ${v.lv.graves.length}`); for (const q of v.lv.graves) assert.equal(v.lv.t[q.at], T.FLOOR); }
+});
+test('the Last Gardener heals 2 a turn for each open grave, ten at most', () => {
+  const g = arena(), m = add(g, 'gardener', 45, 20, { D: 14 }); for (const [n, want] of [[0, 0], [3, 6], [14, 20]]) { g.lv.graves = Array.from({ length: n }, (_, k) => ({ at: idx(10 + k, 30), open: 1 })); m.hp = 100; g.act(m); assert.equal(m.hp, 100 + want); }
+});
+test('false copies: no harm, no reward, gone at one touch, and only the true one has a shadow', () => {
+  const g = arena(), f = add(g, 'fox', 33, 20, { D: 12 }); f.state = 'hunt'; g.look(); g.act(f); const im = () => g.lv.mons.filter(m => m.image); assert.equal(im().length, 2); assert.ok(im().every(m => m.of === f.id && m.hp === f.hp));
+  const xp = g.p.xp, hp = g.p.hp, items = g.lv.items.length, kills = g.kills; const c = im()[0]; for (let i = 0; i < 20; i++) g.monHit(c, g.def(c), g.p); assert.equal(g.p.hp, hp); g.hurt(c, 1, 'phys', g.p); assert.equal(im().length, 1); assert.equal(g.p.xp, xp); assert.equal(g.kills, kills); assert.equal(g.lv.items.length, items); assert.equal(g.lv.corpses.length, 0);
+  c.lost = 99; im()[0].lost = 99; g.vis.fill(0); g.act(im()[0]); g.look(); // out of sight is not a crash
+  g.hurt(f, 3, 'phys', g.p); assert.equal(im()[0].hp, f.hp, 'the same wounds'); g.hurt(f, 9999, 'phys', g.p); assert.equal(im().length, 0, 'copies go with the true one');
+});
+test('the Lady: killing a copy never opens the rune door, killing her does', () => {
+  const g = visit('fae'), m = g.lv.mons.find(m => m.k === 'lady'), door = g.lv.hall.door; g.lv.mons = [m]; m.state = 'hunt'; g.p.x = 30; g.p.y = 14; g.floods = {}; g.look();
+  for (let i = 0; i < 40; i++) { g.p.hp = 9999; g.p.st = {}; g.wait(); for (const o of g.lv.mons.filter(o => o.image && i % 5 === 0)) { g.hurt(o, 5, 'fire', g.p); g.hurt(o, 5, 'fire', g.p); g.hurt(o, 5, 'fire', g.p); } assert.equal(g.lv.t[door], T.SEALED); assert.equal(g.lv.mons.filter(o => o.k === 'lady' && !o.image).length, 1); assert.ok(g.lv.mons.filter(o => o.image).length <= 3); }
+  g.hurt(m, 99999, 'phys', g.p); assert.equal(g.lv.t[door], T.OPEN); assert.equal(g.lv.mons.filter(o => o.k === 'lady').length, 0);
+});
+test('the Wildwood and Garden artifacts do what they say', () => {
+  const g = arena(); g.p.equip.weapon = g.makeArt('foxfire'); g.p.skills.throwing = 20; add(g, 'ogre', 33, 20); add(g, 'ogre', 33, 22); let both = 0; for (let i = 0; i < 30; i++) { for (const m of g.lv.mons) { m.hp = m.max = 9999; } g.shoot(33, 20); if (g.lv.mons.every(m => m.hp < 9999)) both++; } assert.ok(both > 10, `${both}`);
+  const h = arena(), o = add(h, 'ogre', 35, 20); o.held = h.turn + 2; const x = o.x; h.act(o); assert.equal(o.x, x); o.held = 0; h.act(o); assert.notEqual(o.x, x);
+  h.p.equip.body = h.makeArt('seeming'); let n = 0; for (let i = 0; i < 2000; i++) if (h.seemed(h.p)) n++; assert.ok(n > 230 && n < 370, `${n}`);
+});
+test('over 200 seeds each branch appears in 55-80% of runs', () => {
+  const n = {}; for (let s = 1; s <= 200; s++) for (const b of DC.pickBranches(s).branches) n[b.id] = (n[b.id] || 0) + 1; assert.equal(Object.keys(n).length, 6); for (const k in n) assert.ok(n[k] >= 110 && n[k] <= 160, `${k}: ${n[k]}`); assert.equal(DC.VAULTS.length, 30);
+});
 test('journeys cross floors, and a game from before the branches needs no runes', () => {
   const g = DC.fixture({ seed: 9 }); g.enter('main:12'); g.lv.mons = []; g.levels['main:11'].mons = []; for (const l of Object.values(g.levels)) l.seen.fill(1); g.look();
   g.levels['main:10'] ||= g.stock('main:10'); let n = 0; while (g.place !== 'main:11' && n++ < 300) { g.lv.mons = []; g.p.hp = 9999; assert.ok(g.journey('main:11')); } assert.equal(g.place, 'main:11');

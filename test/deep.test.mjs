@@ -44,7 +44,7 @@ test('nothing carries you through the shut door', () => {
 test('the Eclipse breaks into shards, and they must fall together', () => {
   const g = arena(); g.levels['main:15'] = g.lv; g.place = 'main:15'; const m = add(g, 'eclipse', 33, 20); g.dropAt(30, 20, g.makeItem('orb')); g.pickup(); assert.ok(!g.quest.orb, 'not yet');
   g.hurt(m, 99999, 'phys', g.p); let s = g.lv.mons.filter(m => m.k === 'eclipseshard'); assert.equal(s.length, 3); g.hurt(s[0], 99999, 'phys', g.p); assert.equal(g.lv.mons.filter(m => m.k === 'eclipseshard').length, 2);
-  for (let i = 0; i < 16; i++) { g.p.hp = 9999; g.wait(); } s = g.lv.mons.filter(m => m.k === 'eclipseshard'); assert.equal(s.length, 3, 'the fallen one came back');
+  for (let i = 0; i < 16; i++) { g.p.hp = 9999; g.wait(); } s = g.lv.mons.filter(m => m.k === 'eclipseshard'); assert.equal(s.length, 3, 'the fallen one came back'); assert.ok(Math.min(...s.map(m => m.max)) < Math.max(...s.map(m => m.max)), 'and it came back weaker');
   const back = Game.load(g.save()); for (const q of [g, back]) { for (const x of q.lv.mons.filter(m => m.k === 'eclipseshard')) q.hurt(x, 99999, 'phys', q.p); assert.ok(q.quest.boss); q.p.x = 30; q.p.y = 20; q.pickup(true); assert.ok(q.quest.orb && !q.over); }
 });
 test('beams warn three turns ahead and can be left', () => {

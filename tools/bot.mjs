@@ -198,7 +198,7 @@ export async function playAll(jobs) {
   return out;
 }
 // Strong characters that start on floor 11, to measure the Deep on its own.
-const DEEP_GOAL = [2, 12];
+const DEEP_GOAL = [2, 10];
 export function deepJobs(n = 20) {
   const jobs = [], bgs = [...CORE_BG, ...NEW_BG], gods = Object.keys(DC.GODS); let i = 0;
   for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }

@@ -39,8 +39,8 @@
       onTurn(g, m, prm, foe) {
         const s = g.lv.shards; g.p.dimTo = 5; g.p.st.dim = 3;
         if (s?.until && g.turn >= s.until) {
-          s.until = 0; for (let i = 0; i < s.fallen; i++) { const c = g.freeNear(m.x, m.y, m); if (c) g.lv.mons.push(g.makeMon('eclipseshard', ...c, { hp: s.hp, max: s.hp, state: 'hunt', met: true })); }
-          g.say('The fallen shards rise again. They must all fall together!', 'boss'); s.fallen = 0; return true;
+          s.until = 0; s.hp = Math.max(20, Math.round(s.hp * 0.6)); for (let i = 0; i < s.fallen; i++) { const c = g.freeNear(m.x, m.y, m); if (c) g.lv.mons.push(g.makeMon('eclipseshard', ...c, { hp: s.hp, max: s.hp, state: 'hunt', met: true })); }
+          g.say('The fallen shards rise again, but dimmer. They must all fall together!', 'boss'); s.fallen = 0; return true;
         }
         if (foe && g.sees(m) && ready(g, g.lv, 'beam', 7)) { beams(g, false); return true; }
         return false;
@@ -82,7 +82,7 @@
   for (const k of ['golem', 'deathknight', 'demon', 'frostwraith']) M[k].depth = [M[k].depth[0], 13];
   const fixed = (k, title, spr, hd, hp, ac, ev, dmg, extra) => (M[k] = { name: title, spr, hd, hp, ac, ev, dmg, speed: 100, depth: [15, 15], freq: 0, ...extra });
   fixed('hunter', 'dusk hunter', 'm_hunter', 13, 90, 8, 14, 36, { speed: 110, noxp: true, traits: { relentless: {} }, res: { pois: 1, necro: 1 } });
-  fixed('eclipse', 'The Eclipse', 'b_eclipse', 22, 1150, 14, 12, 60, { spells: ['starbolt'], unique: true, boss: true, scale: 2.1, traits: { eclipse: {} }, res: { fire: 1, cold: 1, pois: 2, necro: 1 } });
+  fixed('eclipse', 'The Eclipse', 'b_eclipse', 22, 1300, 14, 12, 66, { spells: ['starbolt'], unique: true, boss: true, scale: 2.1, traits: { eclipse: {} }, res: { fire: 1, cold: 1, pois: 2, necro: 1 } });
   fixed('eclipseshard', 'Shard of the Eclipse', 'm_eclipseshard', 17, 75, 10, 12, 24, { unique: true, fly: true, scale: 1.2, traits: { shard: {} }, res: { fire: 1, pois: 2 } });
 
   // ---- places ----

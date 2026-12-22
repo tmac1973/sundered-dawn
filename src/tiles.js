@@ -129,6 +129,17 @@
     });
   }
 
+  // Trees stand where other places have pillars.
+  function tree(pal) {
+    const leaf = mix(pal.wall, [48, 132, 36], 0.55);
+    return paint((x, y) => {
+      if (y > 26 && Math.hypot((x - 16) / 12, (y - 28) / 3.5) < 1) return [0, 0, 0, 0.35];
+      const r = Math.hypot((x - 16) / 14, (y - 11.5) / 11.5) + 0.1 * Math.sin(x * 1.3 + y * 0.7) + 0.08 * Math.sin(y * 1.9 - x * 0.6);
+      if (r < 1) return mul(leaf, (r > 0.86 ? 0.45 : 1.25 - y * 0.03 - x * 0.008) * ((x * 7 + y * 13) % 5 === 0 ? 0.78 : (x * 5 + y * 3) % 7 === 0 ? 1.2 : 1));
+      return Math.abs(x - 16) < 3 && y > 18 && y < 30 ? mul([92, 68, 48], x < 15 ? 1.1 : 0.75) : null;
+    });
+  }
+
   function makeTileset(theme, seed) {
     const R = new DC.Rng(DC.hashSeed(seed, 'tiles', theme.id));
     const shift = [0, 1, 2].map(() => 0.93 + R.next() * 0.14), jig = c => c.map((v, i) => v * shift[i]);
@@ -140,7 +151,7 @@
       pal, floor, deco, top: Array.from({ length: 4 }, () => wallTop(R, pal.top)), face: Array.from({ length: 6 }, () => wallFace(theme.wall, R, pal.wall, pal.top)),
       water, lava: liquidFrames('lava', R),
       shallow: water.map(f => f.map(w => { const c = canvas(N), g = c.getContext('2d'); g.drawImage(floor[0], 0, 0); g.globalAlpha = 0.45; g.drawImage(w, 0, 0); return c; })),
-      door: door(false, floor[1], pal), open: door(true, floor[1], pal), down: stairs(true, floor[2], pal), up: stairs(false, floor[2], pal), pillar: pillar(pal),
+      door: door(false, floor[1], pal), open: door(true, floor[1], pal), down: stairs(true, floor[2], pal), up: stairs(false, floor[2], pal), pillar: theme.tree ? tree(pal) : pillar(pal),
     };
   }
 

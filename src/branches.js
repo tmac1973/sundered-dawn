@@ -232,4 +232,91 @@
   art('clock', 'mainspring', 'arbalest', 'Mainspring', 6, {}, 'It shoots a quarter faster than any other.');
   art('clock', 'regplate', 'crystalplate', 'Regulator\'s Plate', 6, {}, 'Nothing can slow you.', { hue: 40 });
   art('clock', 'gaugering', 'ring', 'Gauge Ring', 0, { slay: 5 }, 'You see every trap.', { hue: 40 });
+
+  // ---- the Bone Gardens ----
+  // Graves lie in rows. When something living dies within 4 tiles, one opens and a dead thing climbs out.
+  // Each opens once. Step on an open grave to fill it in.
+  DC.setGraves = (l, gen, R, n) => {
+    const free = R.shuffle([...l.t.keys()].filter(i => l.t[i] === T.FLOOR && gen.dist[i] > 3)), ok = i => l.t[i] === T.FLOOR && !l.graves.some(q => cheb({ x: q.at % W, y: (q.at / W) | 0 }, { x: i % W, y: (i / W) | 0 }) < 2) && !l.items.some(o => idx(o.x, o.y) === i) && gen.dist[i] > 2;
+    l.graves = [];
+    for (const c of free) { if (l.graves.length >= n) break; if (!ok(c)) continue; for (let row = 0; row < 2; row++) for (let k = 0; k < 4; k++) { const i = c + k * 2 + row * 2 * W; if (l.graves.length < n && i % W >= c % W && ok(i)) l.graves.push({ at: i, open: 0 }); } }
+  };
+  const graveAt = q => ({ x: q.at % W, y: (q.at / W) | 0 }), nearGrave = (g, o, r) => (g.lv.graves || []).filter(q => !q.open && cheb(graveAt(q), o) <= r && !g.monAt(q.at % W, (q.at / W) | 0) && q.at !== idx(g.p.x, g.p.y)).sort((a, b) => cheb(graveAt(a), o) - cheb(graveAt(b), o))[0];
+  function openGrave(g, q, txt) {
+    q.open = 1; const c = graveAt(q); g.lv.mons.push(g.makeMon('gravedead', c.x, c.y, { D: g.depth, state: 'hunt', met: true, summoned: true })); if (g.vis[q.at]) { g.say(txt || 'A grave splits open, and something climbs out!', 'warn'); g.interrupt = true; }
+  }
+  DC.graveDeath = (g, m) => { const d = g.def(m); if (d.undead || d.inert || m.image) return; const q = nearGrave(g, m, 4); if (q) openGrave(g, q); };
+  DC.stepOnGrave = g => { const q = g.lv.graves.find(q => q.at === idx(g.p.x, g.p.y)); if (q?.open === 1) { q.open = 2; g.say('You kick the earth back into the grave. It is closed for good.', 'good'); } };
+  branch('garden', {
+    name: 'the Bone Gardens', rune: 'Pale Rune', color: '#d6f0a0', hue: 45, guard: 'gardener', styles: ['terraces', 'ring', 'gardenrune'], graves: [16, 24],
+    smell: 'You smell turned earth and white flowers. The Bone Gardens open here.', intro: 'The hedges are bone, clipped square. The graves are in rows. Mind where you kill things.', omen: 'Somewhere ahead, shears open and close, without hurry.',
+    fallen: 'The Last Gardener lays down his scythe, and lies down beside it, in the last empty row.',
+    stock(g, l, gen, { R }) { DC.setGraves(l, gen, R, R.int(...this.graves)); },
+    theme: { liquid: 'water', wall: 'rock', floor: 'earth', pal: { wall: [168, 162, 138], top: [78, 78, 64], floor: [92, 100, 78], accent: [190, 220, 140] }, light: '235,255,200', deco: ['bones', 'moss', 'pebble'] },
+  });
+  const DEAD = { undead: true, res: { pois: 2, cold: 1, necro: 2, holy: -1 } };
+  Object.assign(DC.TRAITS, {
+    dig: { onTurn(g, m, prm, foe) { const q = foe && g.sees(m) && nearGrave(g, m, prm.r || 6); if (!q || g.lv.mons.filter(o => o.summoned && !o.ally).length >= 6 || !ready(g, m, 'dig', prm.every || 10)) return false; openGrave(g, q, `${name(g, m)} strikes the earth, and a grave answers!`); return true; } },
+    gardener: {
+      onSee(g) { g.say('A tall thing in a ragged hat looks up from its flowers. The Last Gardener has been expecting you, in a way.', 'boss'); g.say('Every open grave feeds him. Step on an open grave to fill it in.', 'boss'); return true; },
+      onTurn(g, m, prm, foe) {
+        const n = Math.min(10, (g.lv.graves || []).filter(q => q.open === 1).length); if (n && m.hp < m.max) { m.hp = Math.min(m.max, m.hp + 2 * n); if (g.sees(m)) g.num(m, `+${2 * n}`, '#a8e05a'); }
+        if (!foe || !g.isPlayer(foe) || !g.sees(m) || cheb(m, foe) > 3 || !ready(g, m, 'reap', 7)) return false;
+        g.telegraph({ x: m.x, y: m.y, turns: 2, rad: 2, cells: g.disc(m.x, m.y, 2).filter(([x, y]) => x !== m.x || y !== m.y), share: 0.22, soft: true, el: 'phys', color: '#d6f0a0', cause: 'mown down by the Last Gardener', what: 'The great scythe is about to sweep here!', hit: 'The scythe goes through you like grass!' }, 'The Last Gardener draws back his scythe for a full sweep. Step away from him!'); return true;
+      },
+    },
+  });
+  DC.addMonster('gravedead', 'risen dead', 'm_skeleton', 'normal', 14, 'swarm', { depth: [99, 99], freq: 0, branch: 'garden', tint: M.zombie.tint, ...DEAD });
+  beast('garden', 'gravedigger', 'gravedigger', null, { freq: 11, corpse: true, traits: { dig: {} } });
+  beast('garden', 'bonehydra', 'bone hydra', 'brute', { freq: 8, scale: 1.3, regen: true, ...DEAD });
+  beast('garden', 'mourner', 'mourner', 'caster', { freq: 9, spells: ['drainbolt'], drain: true, ...DEAD });
+  beast('garden', 'ossuary', 'ossuary guard', 'guard', { freq: 9, ...DEAD });
+  beast('garden', 'flock', 'carrion flock', 'swarm', { freq: 11, group: 3, fly: true, erratic: 0.2 });
+  beast('garden', 'palegardener', 'pale gardener', 'caster', { freq: 8, traits: { raise: { n: 2, every: 8 } }, spells: ['drainbolt'], ...DEAD });
+  guardian('garden', 'gardener', 'The Last Gardener', { gardener: {}, dig: { every: 11, r: 9 } }, DEAD);
+  art('garden', 'reapersdue', 'sarissa', 'Reaper\'s Due', 6, {}, 'It reaches over one tile, and drinks what it cuts.', { brand: 'vampiric' });
+  art('garden', 'petalshroud', 'robe', 'Shroud of Petals', 6, { rN: 1, regen: 3 }, 'White petals fall from it. There are always more.');
+  art('garden', 'quietwreath', 'greathelm', 'Wreath of the Quiet', 4, { stealth: 8, int: 4 }, 'Nobody hears you think.', { hue: 60 });
+
+  // ---- the Fae Wildwood ----
+  branch('fae', {
+    name: 'the Fae Wildwood', rune: 'Thornwood Rune', color: '#c08bff', hue: 235, guard: 'lady', styles: ['wildwood', 'forest', 'faerune'],
+    smell: 'Wind comes up the stairs, and it smells of leaves. The Fae Wildwood opens here.', intro: 'There is a sky here, or something that enjoys being mistaken for one. Trust shadows, not faces.', omen: 'The birds stop, all at once, politely.',
+    fallen: 'The Lady Under Leaves smiles with great courtesy, and is a heap of leaves, and always was.',
+    theme: { tree: true, liquid: 'water', wall: 'rock', floor: 'earth', pal: { wall: [70, 92, 60], top: [34, 52, 36], floor: [98, 108, 66], accent: [210, 130, 220] }, light: '215,255,190', deco: ['shroom', 'moss', 'pebble'] },
+  });
+  // False copies: they look the same and share the same wounds, but they cast no shadow. One touch ends them.
+  function conjure(g, m, n, txt) {
+    for (let i = 0; i < n; i++) { const c = g.freeNear(m.x, m.y, m, g.rng, 4); if (c) g.lv.mons.push(g.makeMon(m.k, ...c, { D: m.D, hp: m.hp, max: m.max, state: 'hunt', met: true, summoned: true, image: true, of: m.id, home: m.home, ttl: 40 })); }
+    swap(g, m); g.say(txt, 'warn'); g.interrupt = true;
+  }
+  const images = (g, m) => g.lv.mons.filter(o => o.of === m.id);
+  // Changes places with one of the copies. The list is mixed too, so auto-attack cannot tell them apart.
+  function swap(g, m) { const all = images(g, m); if (!all.length) return false; const o = g.rng.pick([m, ...all]); [m.x, m.y, o.x, o.y] = [o.x, o.y, m.x, m.y]; const set = g.rng.shuffle([m, ...all]); g.lv.mons = [...g.lv.mons.filter(x => !set.includes(x)), ...set]; g.floods = {}; return true; }
+  DC.isGlamour = d => !!(d.traits?.copies || d.traits?.leaves);
+  const same = (g, m) => { for (const o of images(g, m)) o.hp = m.hp; };
+  Object.assign(DC.MSPELLS, { thornbolt: { dmg: 1.5, el: 'phys', name: 'a flight of thorns', color: '#a8d06a' } });
+  Object.assign(DC.TRAITS, {
+    copies: { onTurn(g, m, prm, foe) { if (!foe || !g.isPlayer(foe) || !g.sees(m) || images(g, m).length || !ready(g, m, 'copies', prm.every || 14)) return false; conjure(g, m, prm.n || 2, `${name(g, m)} turns round once, and there are ${(prm.n || 2) + 1} of it. Look for the shadow!`); return true; }, onHurt: same },
+    leaves: {
+      onSee(g) { g.say('Leaves lift from the ground and stand up as a woman. The Lady Under Leaves curtsies.', 'boss'); g.say('"Which of me would you like?" Only the true one casts a shadow.', 'boss'); return true; },
+      onTurn(g, m, prm, foe) {
+        if (!foe || !g.isPlayer(foe) || !g.sees(m)) return false;
+        if (images(g, m).length < 2 && ready(g, m, 'copies', 10)) { conjure(g, m, 3 - images(g, m).length, 'The Lady steps apart from herself, again and again. Only one of her has a shadow.'); return true; }
+        if (ready(g, m, 'thorns', 7)) { g.telegraph({ x: foe.x, y: foe.y, turns: 3, rad: 2, cells: g.disc(foe.x, foe.y, 2), share: 0.18, el: 'phys', color: '#c08bff', afflict: ['root', 2], cause: 'pulled under the leaves', what: 'Thorns are about to burst out here!', hit: 'Thorns burst out of the ground and hold you!' }, 'The leaves round your feet begin to turn, slowly. Move!'); return true; }
+        return false;
+      },
+      onHurt(g, m) { same(g, m); if (images(g, m).length && ready(g, m, 'swap', 3) && swap(g, m) && g.sees(m)) g.say('The Lady laughs, and she is somewhere else.', 'warn'); },
+    },
+  });
+  beast('fae', 'thornling', 'thornling', 'swarm', { freq: 12, group: 4, res: { fire: -1, pois: 1 } });
+  beast('fae', 'willowisp', 'will-o\'-the-wisp', 'caster', { freq: 8, fly: true, spells: ['blink'], traits: { pull: { every: 4, n: 3, say: 'The light is so pretty. You follow it, a little way.' } }, res: { elec: 1, pois: 2 } });
+  beast('fae', 'dryad', 'dryad', 'caster', { freq: 9, spells: ['thornbolt'], traits: { web: { color: '#7a9a4a', say: 'Roots come up round your ankles. You are held!' } }, res: { fire: -1, pois: 1 } });
+  beast('fae', 'fox', 'glamour fox', 'fast', { freq: 9, corpse: true, traits: { copies: {} } });
+  beast('fae', 'stag', 'moon stag', 'fast', { freq: 9, corpse: true, scale: 1.25, traits: { charge: { say: 'lowers its horns and charges' } } });
+  beast('fae', 'faeknight', 'fae knight', 'fast', { freq: 10, corpse: true, spells: ['blink'], traits: { riposte: { p: 0.35 } } });
+  guardian('fae', 'lady', 'The Lady Under Leaves', { leaves: {} }, { spells: ['thornbolt'], res: { fire: -1, pois: 1 } });
+  art('fae', 'thornsong', 'longbow', 'Thornsong', 6, {}, 'Its arrows take root, and hold their target for a moment.', { brand: 'venom' });
+  art('fae', 'seeming', 'leather', 'Cloak of Seeming', 6, { ev: 5 }, 'Now and then, a blow lands on someone who was never there.', { hue: 90 });
+  art('fae', 'foxfire', 'knives', 'Foxfire Knives', 7, {}, 'You throw one. Two arrive.', { brand: 'flaming' });
 })();

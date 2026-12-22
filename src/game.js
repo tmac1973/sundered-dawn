@@ -437,7 +437,7 @@
       if (!dmg) { this.num(a, 'immune', '#aaa'); return 0; }
       a.lastEl = el; a.hp -= dmg; this.num(a, dmg, EL_COLOR[el] || '#fff');
       if (!a.ally && !this.def(a).inert && a.state !== 'hunt') this.wake(a);
-      if (a.hp <= 0) this.slay(a, src);
+      if (a.hp <= 0 || a.image) this.slay(a, src);
       else { this.hook(a, 'onHurt', dmg, el, src); if (a.hp < a.max * 0.35 && !a.low && this.def(a).lines) { a.low = true; this.speak(a, 1); } }
       return dmg;
     }
@@ -456,8 +456,12 @@
     }
     slay(m, src) {
       const d = this.def(m), l = this.lv;
+      m.hp = Math.min(m.hp, 0); // one blow can hit twice: never twice for a thing that is gone
+      if (m.image) { l.mons = l.mons.filter(o => o !== m); if (this.sees(m)) { this.fx.push({ type: 'burst', x: m.x, y: m.y, rad: 0, color: '#c08bff' }); this.say('It was never there. A few leaves fall.', 'dim'); } return; }
       if (this.hook(m, 'onDeath', src)) return;
       if (l.mons.includes(m)) l.mons.splice(l.mons.indexOf(m), 1);
+      if (l.mons.some(o => o.of === m.id)) l.mons = l.mons.filter(o => o.of !== m.id);
+      if (l.graves) DC.graveDeath(this, m);
       if (m.ally) { this.say(`${cap(this.mname(m))} is destroyed.`, 'warn'); if (this.p.god === 'orumai') this.piety(-1); return; }
       const seen = this.sees(m), mine = this.isPlayer(src) || src?.ally;
       if (seen && !d.boss) this.say(`${cap(this.mname(m))} ${d.undead || d.inert || !d.corpse ? 'is destroyed' : 'dies'}.`, 'kill');
@@ -553,6 +557,7 @@
       if (w.brand === 'vampiric' && !d.undead && !d.inert && R.chance(0.6)) this.heal(1 + total * 0.18);
       if (m.hp > 0) {
         if (w.brand === 'venom') this.poison(m, w.it?.fix === 'stinger' ? 7 : 3);
+        if (w.it?.fix === 'thornsong' && !d.boss) m.held = this.turn + 2;
         if (w.it?.fix === 'hoarfang') this.afflict(m, 'slow', 3);
         if (w.brand === 'freezing' && R.chance(0.2)) this.afflict(m, 'slow', 3);
         if (w.skill === 'maces' && !ranged && !d.boss && R.chance(0.12 + p.skills.maces * 0.01)) { this.afflict(m, 'stun', 2); this.say(`${cap(this.mname(m))} is stunned!`, 'good'); }
@@ -597,6 +602,7 @@
         if (m && !m.ally) this.num(m, 'miss', '#aaa');
       }
       this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: end.x, y: end.y, color: '#e8d9a0' });
+      if (s.w.it?.fix === 'foxfire' && hits[0]) { const o = this.hostiles().filter(o => o !== hits[0] && !this.def(o).inert && cheb(o, hits[0]) <= 3).sort((a, b) => cheb(a, hits[0]) - cheb(b, hits[0]))[0]; if (o) { hits.push(o); this.fx.push({ type: 'bolt', fx: hits[0].x, fy: hits[0].y, x: o.x, y: o.y, color: '#ff9a4a' }); } }
       for (const m of hits) this.strike(m, { ranged: true, sure: true });
       if (!hits.length) this.say('Your shot flies wide.', 'dim');
     }
@@ -929,6 +935,7 @@
       this.train('stealth', 0.02); this.train('dodging', 0.02);
       this.look(); this.pickup();
       if (this.lv.traps) DC.stepOnTrap(this);
+      if (this.lv.graves) DC.stepOnGrave(this);
       if (this.over) return true;
       if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'make an offering' : 'see what this god offers'}.`, 'god');
       if (t === T.GATE) this.say(this.quest.key ? 'The gate stands open. Stairs lead down (>).' : 'A black gate, locked. The Lich King keeps the key.', 'dim');
@@ -1149,7 +1156,7 @@
         return;
       }
       if (seesYou) { m.tx = p.x; m.ty = p.y; m.lost = 0; }
-      else if (!d.traits?.relentless && (m.lost = (m.lost || 0) + 1) > 14) { if (!d.boss) { m.state = 'wander'; return; } [m.tx, m.ty] = m.home; m.hp = Math.min(m.max, m.hp + 1); }
+      else if (!d.traits?.relentless && (m.lost = (m.lost || 0) + 1) > 14) { if (!d.boss) { m.state = 'wander'; return; } [m.tx, m.ty] = m.home || [m.x, m.y]; m.hp = Math.min(m.max, m.hp + 1); }
       if (m.st.conf && R.chance(0.6)) return this.shuffle(m, d);
       if (m.st.fear || (d.coward && m.hp < m.max * 0.3 && !m.st.brave)) {
         if (d.coward && !m.st.fear && R.chance(0.08)) m.st.brave = 20;
@@ -1158,8 +1165,8 @@
       }
       // Pick on whoever is closest: the player or a servant.
       const foe = this.lv.mons.filter(o => o.ally && cheb(o, m) <= 5).concat(seesYou || dist === 1 ? [p] : []).sort((a, b) => cheb(a, m) - cheb(b, m) || 0).sort((a, b) => (d.boss ? this.isPlayer(b) - this.isPlayer(a) : 0))[0];
-      if (this.hook(m, 'onTurn', foe)) return;
-      if (foe && this.isPlayer(foe) || (foe && d.ranged)) {
+      if (!m.image && this.hook(m, 'onTurn', foe)) return;
+      if (m.image) { /* a false copy only walks about */ } else if (foe && this.isPlayer(foe) || (foe && d.ranged)) {
         const fd = cheb(foe, m);
         if (d.spells && fd <= 8 && R.chance(0.3) && this.monCast(m, d, foe, R.pick(d.spells))) return;
         if (d.ranged && fd > 1 && this.sees(m) && R.chance(0.75)) return this.monShoot(m, d, foe, d.ranged.dmg + d.hd * 0.8, 'phys', d.ranged.name, d.ranged.color, true);
@@ -1175,6 +1182,7 @@
       if (s) this.step(m, s);
     }
     step(m, [x, y]) {
+      if (m.held > this.turn) return; // rooted by Thornsong
       if (this.tile(x, y) === T.DOOR) this.setTile(x, y, T.OPEN);
       if (this.sees(m) || this.vis[idx(x, y)]) this.fx.push({ type: 'step', who: m.id, x: m.x, y: m.y });
       if (this.tile(x, y) === T.ICE) { const d = this.def(m); if (!d.fly && d.branch !== 'rime') { const n = DC.slideEnd(this.lv.t, idx(m.x, m.y), x - m.x, y - m.y, i => this.monAt(i % W, (i / W) | 0) || i === idx(this.p.x, this.p.y)); x = n % W; y = (n / W) | 0; } }
@@ -1199,6 +1207,8 @@
     }
     monHit(m, d, foe) {
       const p = this.p, R = this.rng; this.fx.push({ type: 'lunge', who: m.id, x: foe.x, y: foe.y });
+      if (m.image) { if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))} passes through you like smoke.`, 'dim'); return; }
+      if (this.seemed(foe)) return;
       const acc = 9 + d.hd * 1.15;
       if (!this.isPlayer(foe)) { if (R.chance(this.hitChance(acc, this.def(foe).ev))) this.hurt(foe, Math.max(1, this.dmgRoll(d.dmg) - R.int(0, this.def(foe).ac)), 'phys', m); return; }
       this.train('dodging', 0.6 * (this.enc() < 2 ? 1 : 0.3)); if (p.equip.body && DC.ITEMS[p.equip.body.k].ac > 2) this.train('armour', 0.7);
@@ -1219,10 +1229,13 @@
       if (d.drain && !this.res('necro') && R.chance(0.35)) { if (!p.st.drain) this.say('The cold touch drains you.', 'bad'); this.afflict(p, 'drain', 10); }
       if (p.st.thorns && m.hp > 0) this.hurt(m, n * 0.5, 'phys', p);
     }
+    // The Cloak of Seeming: some attacks land on an image of you.
+    seemed(foe) { if (!this.isPlayer(foe) || !this.worn('seeming') || !this.rng.chance(0.15)) return false; this.num(foe, 'image', '#c08bff'); this.say('The blow goes through an image of you.', 'good'); return true; }
     monShoot(m, d, foe, dmg, el, name, color, physical) {
       const R = this.rng;
       for (const [a, b] of DC.line(this.lv.t, m.x, m.y, foe.x, foe.y).slice(0, -1)) { const o = this.monAt(a, b); if (o && !o.ally) { const s = this.stepBy(m, this.flood(foe.x, foe.y, d.fly), 1, d.fly); if (s) this.step(m, s); return true; } }
       this.fx.push({ type: 'bolt', fx: m.x, fy: m.y, x: foe.x, y: foe.y, color });
+      if (this.seemed(foe)) return true;
       const ev = this.isPlayer(foe) ? this.ev() : this.def(foe).ev;
       if (this.isPlayer(foe)) { this.train('dodging', 0.6); if (foe.equip.shield && physical && R.chance(this.blockChance())) { this.say(`You block the ${name}.`, 'dim'); return true; } }
       if (!R.chance(this.hitChance(12 + d.hd, ev))) { if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))}: ${name} misses you.`, 'dim'); return true; }

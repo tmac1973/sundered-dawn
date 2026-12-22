@@ -92,6 +92,10 @@
         if (t === T.CHEST) this.spr(c, 'f_chest', '', X, Y, S, 0.9);
         if (t === T.ALTAR) { const d = DC.GODS[l.altars[idx(x, y)]], own = DC.SPRITES[d.spr]; this.spr(c, own ? d.spr : 'f_altar', own ? '' : d.tint, X, Y, S, 1); if (g.vis[idx(x, y)]) glows.push([X + S / 2, Y + S / 2, S * 1.6, '255,230,170', 0.16]); }
       }
+      for (const q of l.graves || []) if (seen(q.at % W, (q.at / W) | 0)) {
+        const X = (q.at % W) * S - ox, Y = ((q.at / W) | 0) * S - oy, u = S / 16; c.fillStyle = q.open === 1 ? '#0b0a0e' : '#4a4234'; c.fillRect(X + u * 3, Y + u * 6, u * 10, u * 8); c.fillStyle = q.open === 1 ? '#6b5c44' : '#5e5442'; c.fillRect(X + u * 3, Y + u * (q.open === 1 ? 13 : 7), u * 10, u * 1.5);
+        c.fillStyle = q.open === 2 ? '#6f6c60' : '#b4b09c'; c.fillRect(X + u * 5, Y + u * 1.5, u * 6, u * 5); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(X + u * 7.4, Y + u * 2.4, u * 1.2, u * 3.2); c.fillRect(X + u * 6.4, Y + u * 3.3, u * 3.2, u);
+      }
       for (const q of l.traps || []) if (q.seen && seen(q.at % W, (q.at / W) | 0)) { const X = (q.at % W) * S - ox, Y = ((q.at / W) | 0) * S - oy, u = S / 16; c.fillStyle = 'rgba(10,8,16,.75)'; c.fillRect(X + u * 3, Y + u * 3, u * 10, u * 10); c.fillStyle = DC.TRAPS[q.kind].color; for (const [a, b, w, h] of { dart: [[7, 4, 2, 8], [5, 6, 6, 1]], blade: [[4, 4, 8, 2], [4, 7, 8, 2], [4, 10, 8, 2]], alarm: [[6, 4, 4, 5], [5, 9, 6, 2], [7, 11, 2, 1]], gate: [[4, 4, 1, 8], [7, 4, 1, 8], [10, 4, 1, 8], [4, 5, 7, 1], [4, 9, 7, 1]] }[q.kind]) c.fillRect(X + u * a, Y + u * b, u * w, u * h); }
       // Things lying about. Corpses and items stay drawn where last seen.
       for (const o of l.corpses) if (g.vis[idx(o.x, o.y)]) {
@@ -112,7 +116,9 @@
         const m = a.m, d = m && DC.MONSTERS[m.k];
         const [ax, ay] = a.me ? [px, py] : this.actorPos(m.id, m.x, m.y, now), X = ax * S - ox, Y = ay * S - oy;
         if (m?.hidden) { this.spr(c, 'f_chest', '', X, Y, S, 0.9); continue; }
-        c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(X + S / 2, Y + S * 0.9, S * 0.34 * (d?.scale || 1) ** 0.5, S * 0.1, 0, 0, 7); c.fill();
+        // A false copy casts no shadow. Beasts that make copies have a heavy one, so the difference shows at every size.
+        const fae = d && DC.isGlamour(d);
+        if (!m?.image) { c.fillStyle = fae ? 'rgba(0,0,0,.8)' : 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(X + S / 2, Y + S * (fae ? 0.93 : 0.9), S * (fae ? 0.6 : 0.34) * (d?.scale || 1) ** 0.5, S * (fae ? 0.17 : 0.1), 0, 0, 7); c.fill(); }
         if (a.me) {
           if (p.st.might) glows.push([X + S / 2, Y + S / 2, S, '255,80,60', 0.25]); if (p.st.haste) glows.push([X + S / 2, Y + S / 2, S, '90,200,255', 0.25]);
           if (p.st.rime || p.st.stone) glows.push([X + S / 2, Y + S / 2, S, '200,230,255', 0.2]);

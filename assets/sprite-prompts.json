@@ -443,61 +443,89 @@
   },
   "m_gravedigger": {
    "kind": "creature",
-   "prompt": "Gravedigger: a stooped rotting man in a muddy long coat and flat cap, rusty shovel over the shoulder, lantern."
+   "prompt": "Gravedigger: a stooped rotting man in a muddy long coat and flat cap, rusty shovel over the shoulder, lantern.",
+   "seed": 215342,
+   "pick": 1
   },
   "m_bonehydra": {
    "kind": "creature",
-   "prompt": "Bone Hydra: a skeletal hydra with three serpent skull heads on long vertebra necks, green glow in the eyes."
+   "prompt": "Bone Hydra: a skeletal hydra with three serpent skull heads on long vertebra necks, green glow in the eyes.",
+   "seed": 587758,
+   "pick": 1
   },
   "m_mourner": {
    "kind": "creature",
-   "prompt": "Mourner: a floating veiled ghost woman in black mourning dress, hands over her face, grey tears."
+   "prompt": "Mourner: a floating veiled ghost woman in black mourning dress, hands over her face, grey tears.",
+   "seed": 137197,
+   "pick": 1
   },
   "m_ossuary": {
    "kind": "creature",
-   "prompt": "Ossuary Guard: a large warrior built of stacked skulls and bones, bone tower shield and mace."
+   "prompt": "Ossuary Guard: a large warrior built of stacked skulls and bones, bone tower shield and mace.",
+   "seed": 596894,
+   "pick": 1
   },
   "m_flock": {
    "kind": "creature",
-   "prompt": "Carrion Flock: a tight swarm of three ragged black crows with red eyes flying together, loose feathers."
+   "prompt": "Carrion Flock: a tight swarm of three ragged black crows with red eyes flying together, loose feathers.",
+   "seed": 192902,
+   "pick": 1
   },
   "m_palegardener": {
    "kind": "creature",
-   "prompt": "Pale Gardener: a thin undead gardener in a wide straw hat and pale green apron, holding pruning shears and white flowers."
+   "prompt": "Pale Gardener: a thin undead gardener in a wide straw hat and pale green apron, holding pruning shears and white flowers.",
+   "seed": 492149,
+   "pick": 1
   },
   "b_gardener": {
    "kind": "creature",
    "prompt": "The Last Gardener: a giant skeletal gardener reaper overgrown with white roses and thorn vines, wide ragged hat, enormous scythe, moss cloak, green soul lights.",
-   "big": true
+   "big": true,
+   "seed": 279553,
+   "pick": 1
   },
   "m_thornling": {
    "kind": "creature",
-   "prompt": "Thornling: a small aggressive plant goblin made of brambles and thorns, red berry eyes."
+   "prompt": "Thornling: a small aggressive plant goblin made of brambles and thorns, red berry eyes.",
+   "seed": 71277,
+   "pick": 1
   },
   "m_willowisp": {
-   "kind": "creature",
-   "prompt": "Will-o'-Wisp: a floating pale green flame spirit with a faint sly face inside."
+   "kind": "thing",
+   "prompt": "Will-o'-the-wisp: a floating ball of pale green ghost fire with long trailing flame tongues and a bright white core, a few sparks around it. Only the flame.",
+   "seed": 118581,
+   "pick": 1
   },
   "m_dryad": {
    "kind": "creature",
-   "prompt": "Dryad: a fierce tree-woman with bark skin fully covered in leaves and bark, branch hair, root feet, green eyes."
+   "prompt": "Dryad: a fierce tree-woman with bark skin fully covered in leaves and bark, branch hair, root feet, green eyes.",
+   "seed": 256539,
+   "pick": 2
   },
   "m_fox": {
    "kind": "creature",
-   "prompt": "Glamour Fox: a sly fox with violet magical fire on three tails, golden eyes, sitting alert."
+   "prompt": "Glamour Fox: a sly fox with violet magical fire on three tails, golden eyes, sitting alert.",
+   "seed": 342689,
+   "pick": 1
   },
   "m_stag": {
    "kind": "creature",
-   "prompt": "Moon Stag: a dark blue stag with silver glowing crescent moon antlers, lowered head to charge."
+   "prompt": "Moon Stag: a dark blue stag with silver glowing crescent moon antlers, lowered head to charge.",
+   "seed": 188126,
+   "pick": 1
   },
   "m_faeknight": {
    "kind": "creature",
-   "prompt": "Fae Knight: a slender elf-like knight in shining green leaf-shaped plate armour, moth-wing cape, thin silver sword."
+   "prompt": "Fae Knight: a slender elf-like knight in shining green leaf-shaped plate armour, moth-wing cape, thin silver sword.",
+   "seed": 385996,
+   "pick": 1
   },
   "b_lady": {
    "kind": "creature",
    "prompt": "The Lady Under Leaves: a tall terrible fae queen in a gown of dark autumn leaves, antler crown, pale mask-like face, long wooden fingers, butterflies.",
-   "big": true
+   "big": true,
+   "seed": 162559,
+   "pick": 1
   },
   "m_whelp": {
    "kind": "creature",

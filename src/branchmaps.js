@@ -127,4 +127,43 @@
     for (let y = a.y + 3; y < a.y + a.h - 2; y += s) for (let k = 1; k * s < a.w / 2 - 1; k++) for (const x of [CX - k * s, CX + k * s]) if (k % 2 === (((y - a.y) / s) | 0) % 2) put(t, x, y, T.PILLAR);
     return l;
   } };
+
+  // ---- the Bone Gardens ----
+  // Stepped plots in bands, with a hedge round each. Paths break through the hedges.
+  DC.LAYOUTS.terraces = { lakes: [0, 1], doors: 0, gen: (t, R) => {
+    const rooms = []; let y = 2;
+    for (let band = 0; y < H - 6; band++) {
+      const h = Math.min(R.int(5, 7), H - 2 - y); let x = 2 + (band % 3) * 2;
+      while (x < W - 8) { const w = Math.min(R.int(8, 13), W - 2 - x), cut = R.int(0, 2); for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) { const c = Math.min(a - x, x + w - 1 - a) + Math.min(b - y, y + h - 1 - b); if (c >= cut) put(t, a, b, T.FLOOR); } rooms.push({ x, y, w, h, shape: 'rect' }); if (R.chance(0.35)) for (const a of [x + 2, x + w - 3]) put(t, a, y + (h >> 1), T.PILLAR); x += w + 1; }
+      y += h + 1;
+    }
+    linkAll(rooms.map(centre), (a, b) => corridor(t, R, a, b, R.chance(0.5)), R, 14);
+    return { rooms: [] };
+  } };
+  DC.LAYOUTS.gardenrune = { ...RUNE, gen: (t, R) => {
+    const l = runeFloor(t, R, { shape: 'rect', w: [28, 32], h: [14, 15] }), a = l.extra.arena;
+    for (const s of [-1, 1]) for (const x of [6, 10, 13]) if (x < a.w / 2 - 1) for (let y = a.y + 3; y < a.y + a.h - 2; y += R.int(4, 5)) put(t, CX + s * x, y, T.PILLAR); // clipped bone trees
+    return l;
+  } };
+
+  // ---- the Fae Wildwood ----
+  // Thickets, glades, and brooks with fords. Nothing here is straight.
+  DC.LAYOUTS.wildwood = { lakes: [0, 1], doors: 0, gen: (t, R) => {
+    const w = Array.from({ length: 9 }, () => R.next() * 6), glades = DC.gen.scatter(R, R.int(6, 8), 11).map(p => [...p, R.int(4, 6)]);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const edge = Math.min(x, y, W - 1 - x, H - 1 - y); if (edge < 2.4 + 1.8 * Math.sin(x * 0.4 + w[0]) * Math.sin(y * 0.45 + w[1])) continue;
+      const v = Math.sin(x * 0.42 + w[2]) + Math.sin(y * 0.6 + w[3]) + Math.sin((x - y) * 0.33 + w[4]), glade = glades.some(([a, b, r]) => Math.hypot(a - x, (b - y) * 1.2) < r);
+      put(t, x, y, glade ? T.FLOOR : v > 1.25 && R.chance(0.85) ? T.PILLAR : R.chance(0.07) ? T.PILLAR : T.FLOOR);
+    }
+    for (let n = R.int(1, 2), k = 0; k < n; k++) {
+      const wide = k === 0, at = wide ? R.int(12, 27) : R.int(16, 43), amp = R.int(3, 5), ford = R.int(7, 10);
+      for (let s = 2; s < (wide ? W : H) - 2; s++) { const m = Math.round(at + amp * Math.sin(s * 0.22 + w[5 + k]) + 1.5 * Math.sin(s * 0.6 + w[7 + k])); for (let q = 0; q < 2; q++) { const x = wide ? s : m + q, y = wide ? m + q : s; if (x > 2 && y > 2 && x < W - 3 && y < H - 3 && t[idx(x, y)] !== T.WALL) put(t, x, y, s % ford < 3 ? T.SHALLOW : T.WATER); } }
+    }
+    return { rooms: [] };
+  } };
+  DC.LAYOUTS.faerune = { ...RUNE, gen: (t, R) => {
+    const l = runeFloor(t, R, { shape: 'oval', w: [30, 34], h: [14, 16] }), a = l.extra.arena;
+    for (let n = R.int(9, 13); n--;) { const x = R.int(a.x + 2, a.x + a.w - 3), y = R.int(9, a.y + a.h - 3), i = idx(x, y); if (Math.abs(x - CX) > 3 && DIRS.every(([p, q]) => t[i + p + q * W] === T.FLOOR)) put(t, x, y, T.PILLAR); }
+    return l;
+  } };
 })();
