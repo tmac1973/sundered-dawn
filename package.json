@@ -1,0 +1,10 @@
+{
+  "name": "sundered-dawn",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "sprites": "node tools/pack-sprites.mjs",
+    "balance": "node tools/bot.mjs 3"
+  }
+}

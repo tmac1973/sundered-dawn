@@ -1,0 +1,1031 @@
+// Rules and state. No drawing and no input, so tests and the bot can play it headless.
+// State is plain data: save() is JSON, load() puts the prototype back on.
+(() => {
+  const DC = (globalThis.DC ??= {});
+  const { T, W, H, DIRS, idx, walkable, opaque, Rng, hashSeed } = DC;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const VIEW = 8, BAG = 26;
+  const EL_COLOR = { fire: '#ff8a2a', cold: '#9fe4ff', necro: '#a86bff', arcane: '#ff9cf0', elec: '#fff27a', holy: '#fff3b0', pois: '#8fe05a', phys: '#ffffff' };
+  const xpFor = lvl => Math.round(14 * (lvl - 1) ** 2.3); // total XP needed to be this level
+  // Deeper monsters outgrow their base numbers. These two lines are the difficulty dial; tools/bot.mjs measures it.
+  const hpScale = d => 1.05 + d.hd * (DC.TUNE?.hp ?? 0.08), dmgScale = d => 1.05 + d.hd * (DC.TUNE?.dmg ?? 0.09);
+  const TRANSIENT = ['fx', 'vis', 'floods', 'rng'];
+
+  class Game {
+    constructor({ seed = (Math.random() * 1e9) | 0, race = 'human', bg = 'fighter', name = 'Nameless' } = {}) {
+      Object.assign(this, { v: 1, seed, turn: 0, time: 0, nextId: 1, depth: 1, levels: {}, log: [], over: null, kills: 0, killed: {}, telegraphs: [] });
+      this.rng = new Rng(hashSeed(seed, 'play'));
+      const S = new Rng(hashSeed(seed, 'setup'));
+      const pots = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].cat === 'potion'), looks = S.shuffle([...DC.POTION_LOOKS]);
+      this.looks = {}; this.known = {};
+      pots.forEach((k, i) => (this.looks[k] = looks[i]));
+      for (const k of Object.keys(DC.ITEMS)) if (DC.ITEMS[k].cat === 'scroll')
+        this.looks[k] = [[0, 0, S.int(0, 1)].map(() => S.pick(DC.SCROLL_SYL)).join('').toUpperCase(), 0];
+      this.uniques = {};
+      for (const [k, m] of Object.entries(DC.MONSTERS)) if (m.unique && !m.boss) this.uniques[k] = S.int(...m.depth);
+
+      const r = DC.RACES[race], b = DC.BACKGROUNDS[bg];
+      const p = (this.p = {
+        name, race, bg, x: 0, y: 0, lvl: 1, xp: 0, str: r.str + b.str, dex: r.dex + b.dex, int: r.int + b.int,
+        hp: 1, mp: 1, skills: {}, sxp: {}, use: {}, focus: {}, equip: {}, inv: [], gold: 0, st: {}, cd: 0, statPts: 0,
+        god: b.god || null, piety: b.god ? 25 : 0, quick: null, regenAcc: 0, mpAcc: 0,
+      });
+      for (const k of Object.keys(DC.SKILLS)) { p.skills[k] = b.skills[k] || 0; p.sxp[k] = 0; p.use[k] = (b.skills[k] || 0) * 2; }
+      for (const k of b.gear) { const slot = DC.ITEMS[k].slot; if (r.noSlot !== slot) p.equip[slot] = this.makeItem(k); }
+      for (const [k, n] of b.cons) { p.inv.push(this.makeItem(k, n)); this.known[k] = true; }
+      const heal = p.inv.find(i => i.k === 'p_heal');
+      if (heal) heal.n++; else p.inv.push(this.makeItem('p_heal'));
+      this.known.p_heal = true;
+      p.quick = this.spells()[0] || null;
+      p.hp = this.maxHp(); p.mp = this.maxMp();
+      this.transient();
+      this.say(`Welcome, ${name} the ${r.name} ${b.name}. The Orb of Sundered Dawn lies ten floors down.`, 'good');
+      this.enter(1, 'down');
+    }
+    transient() { this.fx = []; this.floods = {}; this.vis ??= new Uint8Array(W * H); }
+
+    // ---- saving ----
+    save() { const o = { rs: this.rng.s }; for (const k of Object.keys(this)) if (!TRANSIENT.includes(k)) o[k] = this[k]; return JSON.stringify(o); }
+    static load(json) {
+      const o = JSON.parse(json), g = Object.create(Game.prototype);
+      Object.assign(g, o); g.rng = new Rng(0); g.rng.s = o.rs; delete g.rs;
+      g.transient(); g.look();
+      return g;
+    }
+
+    // ---- helpers ----
+    get lv() { return this.levels[this.depth]; }
+    say(txt, cls = '') { this.log.push({ txt, cls, turn: this.turn }); if (this.log.length > 400) this.log.splice(0, 100); }
+    def(m) { return DC.MONSTERS[m.k]; }
+    tile(x, y) { return this.lv.t[idx(x, y)]; }
+    setTile(x, y, v) { this.lv.t[idx(x, y)] = v; this.floods = {}; }
+    monAt(x, y) { return this.lv.mons.find(m => m.x === x && m.y === y); }
+    sees(o) { return !!this.vis[idx(o.x, o.y)]; }
+    isPlayer(a) { return a === this.p; }
+    hostiles() { return this.lv.mons.filter(m => !m.ally && !m.hidden && this.sees(m)); }
+    threats() { return this.hostiles().filter(m => !this.def(m).inert); }
+    nearest() { return this.hostiles().sort((a, b) => cheb(a, this.p) - cheb(b, this.p) || a.hp - b.hp)[0]; }
+    mname(m) { return (this.def(m).unique ? '' : m.ally ? 'your ' : 'the ') + this.def(m).name; }
+
+    // ---- derived player numbers ----
+    prop(k) {
+      const p = this.p; let v = DC.RACES[p.race].props?.[k] || 0;
+      for (const it of Object.values(p.equip)) if (it) v += (DC.ITEMS[it.k].props?.[k] || 0) + (it.props?.[k] || 0);
+      return v;
+    }
+    stat(k) { return this.p[k] + this.prop(k); }
+    maxHp() { const p = this.p; return Math.round((13 + p.lvl * 5 + p.skills.fighting * (1.5 + p.lvl * 0.1)) * DC.RACES[p.race].hp) + this.prop('hp'); }
+    maxMp() { const p = this.p; return Math.max(1, Math.round((p.lvl * 1.1 + p.skills.spellcasting * 1.5 + this.stat('int') / 4) * DC.RACES[p.race].mp) + this.prop('mp')); }
+    enc() {
+      let e = 0;
+      for (const it of Object.values(this.p.equip)) if (it) e += DC.ITEMS[it.k].enc || 0;
+      return Math.max(0, e - this.p.skills.armour * 0.3 - Math.max(0, this.stat('str') - 12) * 0.12);
+    }
+    ac() {
+      const p = this.p; let a = this.prop('ac') + (p.st.stone ? 8 : 0) + (p.st.rime ? 5 + p.skills.ice * 0.6 : 0);
+      for (const s of ['body', 'helm', 'boots']) { const it = p.equip[s]; if (it) a += DC.ITEMS[it.k].ac * (1 + p.skills.armour * 0.06) + it.plus; }
+      return Math.round(a);
+    }
+    ev() { const p = this.p, e = this.enc(); return Math.round(Math.max(1, 8 + (this.stat('dex') - 10) * 0.35 + p.skills.dodging * Math.max(0.2, 0.85 - e * 0.09) - e * 0.8 + this.prop('ev'))); }
+    blockChance() {
+      const it = this.p.equip.shield; if (!it) return 0;
+      const s = (DC.ITEMS[it.k].ac + it.plus) * (1 + this.p.skills.shields * 0.07);
+      return s / (s + 32);
+    }
+    stealth() { return Math.max(0, 5 + this.p.skills.stealth * 1.6 + this.stat('dex') * 0.2 - this.enc() * 1.5 + this.prop('stealth')); }
+    res(el) { return this.prop({ fire: 'rF', cold: 'rC', pois: 'rP', necro: 'rN' }[el]) || 0; }
+    weapon() {
+      const it = this.p.equip.weapon;
+      if (it) return { ...DC.ITEMS[it.k], plus: it.plus, brand: it.brand, it };
+      const s = this.p.skills.unarmed;
+      return { name: 'fists', skill: 'unarmed', dmg: 5 + s * 1.05 + (this.p.race === 'drakeling' ? 2 : 0), delay: 95 - s * 2.5, hit: 3, plus: 0 };
+    }
+    attackStats(ranged = false) {
+      const p = this.p, w = this.weapon(), sk = p.skills[w.skill], finesse = w.skill === 'short' || w.skill === 'bows';
+      const bash = w.range && !ranged;
+      const st = finesse ? Math.max(this.stat('dex'), this.stat('str')) : this.stat('str');
+      let mult = (1 + sk * 0.055 + p.skills.fighting * 0.03) * (1 + (st - 10) * 0.025);
+      if (p.st.might) mult *= 1.5;
+      if (p.st.drain) mult *= 0.8;
+      if (p.god === 'kharos') mult *= 1 + p.piety / 500;
+      return {
+        w, mult, base: bash ? 5 : w.dmg, bonus: w.plus + this.prop('slay'),
+        acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0),
+        delay: Math.round(Math.max(w.skill === 'unarmed' ? 45 : w.delay * 0.55, w.delay - (w.skill === 'unarmed' ? 0 : sk * 2.5))),
+      };
+    }
+    spells() { return Object.keys(DC.SPELLS).filter(k => this.p.skills[DC.SPELLS[k].school] >= DC.TIER_SKILL[DC.SPELLS[k].tier]); }
+    power(school) {
+      const p = this.p;
+      return Math.round((p.skills[school] * 5 + p.skills.spellcasting * 1.8 + (this.stat('int') - 8) * 1.5 + this.prop('power') + (p.equip.weapon && this.weapon().skill === 'staves' ? p.skills.staves : 0)) * (p.st.brill ? 1.5 : 1));
+    }
+    failChance(k) {
+      const s = DC.SPELLS[k], p = this.p, sh = p.equip.shield ? 3 + (DC.ITEMS[p.equip.shield.k].enc || 0) * 3 : 0;
+      return clamp(Math.round([8, 24, 42, 62][s.tier] + this.enc() * 9 + sh - p.skills[s.school] * 3.2 - p.skills.spellcasting * 1.8 - (this.stat('int') - 10) * 1.6), 0, 95);
+    }
+
+    // ---- items ----
+    makeItem(k, n = 1) { const d = DC.ITEMS[k], it = { k, id: this.nextId++ }; if (d.slot) it.plus = 0; else it.n = n; return it; }
+    // `R` is the level's own rng while it is being stocked, so a seed always holds the same treasure.
+    randomGear(R, depth, quality = 0) {
+      const keys = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].slot && DC.ITEMS[k].tier <= depth + 1 + quality);
+      const k = R.weighted(keys, x => { const d = DC.ITEMS[x]; return (d.slot === 'ring' ? 16 : 10) / (1 + Math.max(0, depth - d.tier) * 0.45); });
+      const it = this.makeItem(k), d = DC.ITEMS[k];
+      if (d.slot === 'ring') { const [n, props, hue] = R.pick(DC.RINGS); Object.assign(it, { ego: 'of ' + n, props: { ...props }, hue }); }
+      else {
+        it.plus = Math.max(0, R.int(-1, 1 + Math.floor(depth / 3)) + quality);
+        if (R.chance(0.12 + depth * 0.03 + quality * 0.2)) {
+          if (d.slot === 'weapon') it.brand = R.pick(Object.keys(DC.BRANDS));
+          else { const [ego, props] = R.pick(DC.EGOS); it.ego = ego; it.props = { ...props }; }
+        }
+      }
+      if (R.chance(0.02 + depth * 0.004 + (quality > 1 ? 1 : 0))) this.artify(it, R, depth);
+      return it;
+    }
+    artify(it, R, depth) {
+      const slot = DC.ITEMS[it.k].slot, kind = slot === 'weapon' || slot === 'ring' ? slot : 'armour';
+      it.art = R.pick(DC.ARTNAMES.pre) + R.pick(DC.ARTNAMES.post[kind]);
+      if (slot !== 'ring') it.plus = R.int(2, 3 + Math.floor(depth / 2));
+      if (slot === 'weapon') it.brand ||= R.pick(Object.keys(DC.BRANDS));
+      it.props = { ...it.props };
+      for (let i = 0; i < R.int(2, 3); i++) {
+        const [k, v] = R.pick([['str', 3], ['dex', 3], ['int', 3], ['ac', 3], ['ev', 3], ['hp', 12], ['mp', 6], ['slay', 3], ['regen', 2], ['rF', 1], ['rC', 1], ['rN', 1], ['rP', 1], ['stealth', 5], ['power', 12]]);
+        it.props[k] = (it.props[k] || 0) + v;
+      }
+    }
+    randomCons(R, depth) {
+      if (R.chance(0.09)) { const it = this.makeItem('tome'); it.school = R.pick(DC.SCHOOLS); return it; }
+      const pool = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].freq && (k !== 's_acq' || depth > 2) && (k !== 'p_xp' || depth > 3));
+      return this.makeItem(R.weighted(pool, k => DC.ITEMS[k].freq));
+    }
+    itemName(it, n = it.n) {
+      const d = DC.ITEMS[it.k];
+      if (it.k === 'gold') return `${n} gold`;
+      if (it.k === 'orb') return d.name;
+      if (it.k === 'tome') return `Tome of ${DC.SKILLS[it.school]}`;
+      if (d.cat === 'potion' || d.cat === 'scroll') {
+        const what = this.known[it.k] ? `${d.cat}${n > 1 ? 's' : ''} of ${d.name}`
+          : d.cat === 'potion' ? `${this.looks[it.k][0]} potion${n > 1 ? 's' : ''}` : `scroll${n > 1 ? 's' : ''} labelled ${this.looks[it.k][0]}`;
+        return n > 1 ? `${n} ${what}` : what;
+      }
+      if (it.art) return `${it.plus ? `+${it.plus} ` : ''}${d.name} "${it.art}"`;
+      const brand = it.brand ? (it.brand === 'storm' || it.brand === 'holy' ? ` of ${DC.BRANDS[it.brand].name}` : '') : '';
+      const pre = it.brand && !brand ? DC.BRANDS[it.brand].name + ' ' : '';
+      return `${d.slot !== 'ring' ? `+${it.plus} ` : ''}${pre}${d.name}${brand}${it.ego ? ' ' + it.ego : ''}`;
+    }
+    itemInfo(it) {
+      const d = DC.ITEMS[it.k], out = [];
+      if (d.cat === 'potion' || d.cat === 'scroll') return [this.known[it.k] ? d.desc : 'You do not know what this does yet.'];
+      if (d.desc) out.push(d.desc);
+      if (d.slot === 'weapon') {
+        out.push(`${DC.SKILLS[d.skill]}, damage ${d.dmg}, speed ${d.delay}%, accuracy +${d.hit}${d.hands === 2 ? ', two-handed' : ''}${d.range ? ', ranged' : ''}`);
+        out.push({ axes: 'Hits every adjacent enemy.', maces: 'May stun.', long: 'Ripostes when enemies miss.', short: 'Deadly against the sleeping.', staves: 'Boosts spells.', bows: 'Weak in melee.' }[d.skill]);
+      } else if (d.slot === 'shield') out.push(`Shield strength ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
+      else if (d.slot !== 'ring' && d.slot) out.push(`AC ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
+      if (it.brand) out.push(`${cap(DC.BRANDS[it.brand].name)}: ${DC.BRANDS[it.brand].desc}`);
+      const props = { ...d.props }; for (const [k, v] of Object.entries(it.props || {})) props[k] = (props[k] || 0) + v;
+      for (const [k, v] of Object.entries(props)) out.push(`${DC.PROPS[k]} ${v > 0 ? '+' : ''}${v}`);
+      return out;
+    }
+    dropAt(x, y, item) { this.lv.items.push({ x, y, item }); }
+    pickup(forced = false) {
+      const p = this.p, l = this.lv;
+      for (const o of l.items.filter(o => o.x === p.x && o.y === p.y)) {
+        const it = o.item, d = DC.ITEMS[it.k];
+        if (o.dropped && !forced) { this.say(`You see here ${this.itemName(it)}.`); continue; }
+        if (d.cat === 'orb') {
+          if (!this.lichDead) { this.say('The Orb burns your hand. It still answers to the Lich King.', 'warn'); continue; }
+          this.over = { win: true, cause: 'claimed the Orb of Sundered Dawn' };
+          this.say('Dawn breaks underground. You have won!', 'good');
+        } else if (d.cat === 'gold') { p.gold += it.n; this.say(`You pick up ${it.n} gold.`, 'gold'); }
+        else {
+          const same = !d.slot && it.k !== 'tome' && p.inv.find(i => i.k === it.k);
+          if (same) same.n += it.n;
+          else if (p.inv.length >= BAG) { this.say(`Your bag is full. You leave ${this.itemName(it)}.`, 'warn'); o.dropped = true; continue; }
+          else p.inv.push(it);
+          this.say(`You pick up ${this.itemName(same || it)}.`, it.art ? 'art' : 'item');
+        }
+        l.items.splice(l.items.indexOf(o), 1);
+      }
+    }
+    useUp(it) { if (--it.n <= 0) this.p.inv.splice(this.p.inv.indexOf(it), 1); }
+
+    // ---- levels ----
+    enter(depth, dir) {
+      const old = this.lv, p = this.p, followers = [];
+      if (old) {
+        for (const m of old.mons.slice()) if (m.ally ? cheb(m, p) <= 4 : cheb(m, p) === 1 && m.state === 'hunt' && !this.def(m).boss && !this.def(m).inert && !m.st.stun) { followers.push(m); old.mons.splice(old.mons.indexOf(m), 1); }
+        old.left = this.turn;
+      }
+      this.depth = depth; this.telegraphs = [];
+      if (!this.levels[depth]) {
+        this.levels[depth] = this.stock(depth);
+        this.say(`Floor ${depth}: ${DC.themeFor(depth).name}.`, 'depth');
+        if (depth === DC.MAX_DEPTH) this.say('A cold voice: "Ten floors to bring me one more servant. How generous."', 'boss');
+      }
+      const at = dir === 'down' ? this.lv.up : this.lv.down;
+      p.x = at % W; p.y = (at / W) | 0;
+      const blocker = this.monAt(p.x, p.y);
+      if (blocker) this.shove(blocker);
+      for (const m of followers) { this.lv.mons.push(m); [m.x, m.y] = [-1, -1]; const c = this.freeNear(p.x, p.y, m); if (c) [m.x, m.y] = c; else this.lv.mons.pop(); }
+      this.floods = {}; this.look(); this.interrupt = true;
+    }
+    freeNear(x, y, m = null, R = this.rng, max = 6) {
+      const fly = m && this.def(m).fly, d = DC.flood(this.lv.t, x, y, fly), c = [];
+      let best = max + 1;
+      d.forEach((v, i) => {
+        if (v < 0 || v > best || !walkable(this.lv.t[i], fly)) return;
+        const X = i % W, Y = (i / W) | 0;
+        if ((X === this.p.x && Y === this.p.y) || this.monAt(X, Y)) return;
+        if (v < best) { best = v; c.length = 0; }
+        c.push([X, Y]);
+      });
+      return c.length ? R.pick(c) : null;
+    }
+    shove(m) { const c = this.freeNear(m.x, m.y, m); if (c) [m.x, m.y] = c; else this.lv.mons.splice(this.lv.mons.indexOf(m), 1); }
+    makeMon(k, x, y, extra = {}) {
+      const d = DC.MONSTERS[k];
+      const hp = Math.round(d.hp * hpScale(d));
+      return { id: this.nextId++, k, x, y, hp, max: hp, state: 'sleep', energy: 0, st: {}, ...extra };
+    }
+    pickMon(R, depth) {
+      const d = R.chance(0.07) ? Math.min(10, depth + 1) : depth;
+      const keys = Object.keys(DC.MONSTERS).filter(k => { const m = DC.MONSTERS[k]; return m.freq && !m.unique && m.depth[0] <= d && m.depth[1] >= d; });
+      return R.weighted(keys, k => DC.MONSTERS[k].freq);
+    }
+    stock(depth) {
+      const g = DC.generate(this.seed, depth), R = new Rng(hashSeed(this.seed, 'stock', depth));
+      const l = { depth, theme: g.theme, seed: g.seed, t: g.t, up: g.up, down: g.down, seen: new Array(W * H).fill(0), mons: [], items: [], clouds: [], corpses: [], altars: {}, style: g.style };
+      const free = [];
+      g.t.forEach((v, i) => { if ((v === T.FLOOR || v === T.SHALLOW) && g.dist[i] > 1) free.push(i); });
+      R.shuffle(free);
+      const taken = new Set([g.up, g.down]);
+      if (g.extra.orb) for (const c of [g.extra.orb, g.extra.boss, ...g.extra.phyl]) taken.add(idx(...c));
+      const spot = (min = 0) => { const i = free.findIndex(c => g.dist[c] >= min && !taken.has(c)); const c = free.splice(Math.max(0, i), 1)[0]; taken.add(c); return c; };
+      const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra); l.mons.push(m); taken.add(c); return m; };
+      const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
+
+      const count = depth === DC.MAX_DEPTH ? 9 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
+      for (let n = 0; n < count;) {
+        const k = this.pickMon(R, depth), c = spot(10), state = R.chance(0.65) ? 'sleep' : 'wander';
+        put(k, c, { state }); n++;
+        for (let j = 1; j < R.int(1, DC.MONSTERS[k].group || 1); j++, n++) put(k, near(c), { state });
+      }
+      for (const [k, d] of Object.entries(this.uniques)) if (d === depth) {
+        const c = spot(14), m = put(k, c); m.loot = true;
+        for (let j = 0; j < DC.MONSTERS[k].escorts; j++) put(DC.MONSTERS[k].escort, near(c));
+      }
+      if (g.extra.orb) {
+        l.items.push({ x: g.extra.orb[0], y: g.extra.orb[1], item: this.makeItem('orb') });
+        put('lich', idx(...g.extra.boss)).home = [...g.extra.boss];
+        for (const c of g.extra.phyl) { put('phylactery', idx(...c)); for (let j = 0; j < 2; j++) put(this.pickMon(R, depth), near(idx(...c))); }
+      }
+      const drop = item => { const c = spot(); l.items.push({ x: c % W, y: (c / W) | 0, item }); };
+      drop(this.makeItem('p_heal'));
+      for (let i = R.int(4, 6); i--;) drop(this.randomCons(R, depth));
+      for (let i = R.int(2, 3); i--;) drop(this.randomGear(R, depth));
+      for (let i = R.int(2, 4); i--;) drop(this.makeItem('gold', R.int(8, 16) + depth * R.int(3, 8)));
+      // Chests, altars. A solid chest must not block a corridor, so it needs open floor all round.
+      const open = () => { const i = free.findIndex(c => g.t[c] === T.FLOOR && DIRS.every(([a, b]) => [T.FLOOR, T.SHALLOW].includes(g.t[c + a + b * W])) && !l.items.some(o => idx(o.x, o.y) === c) && !taken.has(c)); return i < 0 ? -1 : free.splice(i, 1)[0]; };
+      for (let i = R.int(1, 2); i--;) {
+        const c = open(); if (c < 0) break;
+        if (depth >= 3 && R.chance(0.22)) put('mimic', c, { hidden: true, loot: true }); else { g.t[c] = T.CHEST; taken.add(c); }
+      }
+      if (depth === 2 || (depth < 10 && depth > 2 && R.chance(0.55))) { const c = open(); if (c >= 0) { g.t[c] = T.ALTAR; l.altars[c] = R.pick(Object.keys(DC.GODS)); } }
+      return l;
+    }
+    look() {
+      const p = this.p, l = this.lv;
+      this.vis = DC.fov(l.t, p.x, p.y, VIEW);
+      for (let i = 0; i < this.vis.length; i++) if (this.vis[i]) l.seen[i] = 1;
+      for (const m of l.mons) if (!m.met && !m.ally && !m.hidden && this.sees(m)) {
+        m.met = true; this.interrupt = true;
+        if (m.k === 'lich') this.say('Vorthas rises from his throne. While his phylacteries stand, he will not stay dead.', 'boss');
+        else this.say(`${cap(this.mname(m).replace(/^the /, /^[aeiou]/.test(this.def(m).name) ? 'an ' : 'a '))} comes into view${m.state === 'sleep' && !this.def(m).inert ? ', asleep' : ''}.`, this.def(m).unique ? 'boss' : 'warn');
+      }
+    }
+    flood(x, y, fly) { const k = `${x},${y},${!!fly}`; return (this.floods[k] ??= DC.flood(this.lv.t, x, y, fly)); }
+
+    // ---- damage ----
+    dmgRoll(max) { return this.rng.int(Math.ceil(max * 0.35), Math.max(1, Math.round(max))); }
+    resist(a, dmg, el) {
+      if (!el || el === 'phys') return dmg;
+      const r = this.isPlayer(a) ? this.res(el) : this.def(a).res?.[el] || 0;
+      const f = r < 0 ? 1.5 : this.isPlayer(a) ? [1, 0.55, 0.35][Math.min(2, r)] : [1, 0.5, 0][Math.min(2, r)];
+      return Math.round(dmg * f);
+    }
+    num(a, txt, color) { if (this.vis[idx(a.x, a.y)]) this.fx.push({ type: 'num', x: a.x, y: a.y, txt: String(txt), color }); }
+    // src: the player, a monster, or null. Returns the damage dealt.
+    hurt(a, dmg, el, src, cause) {
+      if (this.over) return 0;
+      dmg = this.resist(a, Math.max(0, Math.round(dmg)), el);
+      if (this.isPlayer(a)) {
+        if (dmg > 0) { a.hp -= dmg; this.interrupt = true; this.num(a, dmg, '#ff5d5d'); }
+        if (a.hp <= 0) this.die(cause || (src ? `slain by ${this.def(src).unique ? '' : /^[aeiou]/.test(this.def(src).name) ? 'an ' : 'a '}${this.def(src).name}` : 'killed'));
+        else if (dmg && a.hp < this.maxHp() * 0.3 && !this.warned) { this.warned = true; this.say('*** You are badly hurt! ***', 'bad'); }
+        return dmg;
+      }
+      if (a.hp <= 0) return 0;
+      if (!dmg) { this.num(a, 'immune', '#aaa'); return 0; }
+      a.hp -= dmg; this.num(a, dmg, EL_COLOR[el] || '#fff');
+      if (!a.ally && !this.def(a).inert && a.state !== 'hunt') this.wake(a);
+      if (a.hp <= 0) this.slay(a, src);
+      return dmg;
+    }
+    die(cause) {
+      if (this.over) return;
+      this.p.hp = 0; this.over = { win: false, cause };
+      this.say(`You die... ${cause} on floor ${this.depth}.`, 'bad');
+    }
+    slay(m, src) {
+      const d = this.def(m), l = this.lv;
+      if (d.boss) {
+        const ph = l.mons.find(x => x.k === 'phylactery');
+        if (ph) {
+          l.mons.splice(l.mons.indexOf(ph), 1); this.fx.push({ type: 'burst', x: m.x, y: m.y, rad: 2, color: '#a86bff' });
+          m.hp = Math.round(m.max * 0.6); m.st = {}; [m.x, m.y] = [ph.x, ph.y]; m.met = false;
+          this.say('A phylactery shatters! Vorthas gathers his bones around it and rises anew.', 'boss');
+          return;
+        }
+        this.lichDead = true;
+        this.say('Vorthas crumbles. "At last," he says, and means it. The Orb is yours to take!', 'good');
+        for (const x of l.mons) if (!x.ally && x !== m && this.def(x).undead) x.hp = 0;
+        l.mons = l.mons.filter(x => x.hp > 0);
+      }
+      if (l.mons.includes(m)) l.mons.splice(l.mons.indexOf(m), 1);
+      if (m.ally) { this.say(`${cap(this.mname(m))} is destroyed.`, 'warn'); return; }
+      const seen = this.sees(m), mine = this.isPlayer(src) || src?.ally;
+      if (seen && !d.boss) this.say(`${cap(this.mname(m))} ${d.undead || d.inert || !d.corpse ? 'is destroyed' : 'dies'}.`, 'kill');
+      if (d.split && m.max > 7) for (let i = 0; i < 2; i++) {
+        const c = this.freeNear(m.x, m.y, m);
+        if (c) l.mons.push(this.makeMon(m.k, ...c, { hp: Math.ceil(m.max / 3), max: Math.ceil(m.max / 3), state: 'hunt', met: true, small: true }));
+      }
+      if (d.corpse && !m.summoned) { l.corpses.push({ x: m.x, y: m.y, k: m.k, turn: this.turn }); }
+      if (m.k === 'phylactery') this.say('The phylactery bursts. Somewhere, a king flinches.', 'boss');
+      if (m.summoned) return;
+      const fool = mine && this.p.god === 'zimbel';
+      if (m.loot) this.dropAt(m.x, m.y, this.randomGear(this.rng, this.depth, d.unique ? 2 : 1));
+      else if (!m.small && this.rng.chance(fool ? 0.4 : 0.16)) this.dropAt(m.x, m.y, this.rng.chance(0.25) ? this.randomGear(this.rng, this.depth) : this.rng.chance(0.45) ? this.randomCons(this.rng, this.depth) : this.makeItem('gold', this.rng.int(4, 10) + this.depth * 3));
+      if (mine) {
+        this.kills++; this.killed[m.k] = (this.killed[m.k] || 0) + 1;
+        this.gainXp((3 + d.hd ** 2 * 1.5) * (d.unique ? 2 : 1) * (m.small ? 0.35 : 1) * (m.stray ? 0.3 : 1));
+        const p = this.p;
+        if (p.god) {
+          p.piety = Math.min(100, p.piety + 1 + d.hd * 0.25);
+          if (p.god === 'lumenna') this.heal(1 + d.hd * 0.8);
+          if (p.god === 'nyxoth') p.mp = Math.min(this.maxMp(), p.mp + 1 + (d.hd >> 2));
+        }
+      }
+    }
+    heal(n) { const p = this.p, b = p.hp; p.hp = Math.min(this.maxHp(), p.hp + Math.round(n)); if (p.hp - b > 1) this.num(p, `+${p.hp - b}`, '#7dff8a'); if (p.hp > this.maxHp() * 0.5) this.warned = false; return p.hp - b; }
+
+    // ---- experience ----
+    apt(k) { const a = DC.RACES[this.p.race].apt; return (a[k] || 0) + (a.all || 0); }
+    skillCost(k) { return Math.round((7 + (DC.TUNE?.sk ?? 7.5) * this.p.skills[k] ** 1.6) * 2 ** (-this.apt(k) / 4)); }
+    train(k, n = 1) { this.p.use[k] += n; }
+    gainXp(n) {
+      const p = this.p; n = Math.round(n); p.xp += n;
+      // XP flows to the skills you have been using; focused skills get a big share even unused.
+      const w = {}; let tot = 0;
+      const sum = Object.values(p.use).reduce((a, b) => a + b, 0) || 1;
+      for (const k of Object.keys(DC.SKILLS)) if (p.focus[k] !== 'off') tot += w[k] = p.use[k] * (p.focus[k] ? 2 : 1) + (p.focus[k] ? sum * 0.35 : 0);
+      for (const k of Object.keys(w)) {
+        p.sxp[k] += tot ? (n * w[k]) / tot : 0; p.use[k] *= 0.93;
+        while (p.skills[k] < 27 && p.sxp[k] >= this.skillCost(k)) {
+          const before = this.spells().length;
+          p.sxp[k] -= this.skillCost(k); p.skills[k]++;
+          this.say(`Your ${DC.SKILLS[k]} skill rises to ${p.skills[k]}.`, 'skill');
+          if (this.spells().length > before) this.newSpells(k);
+        }
+      }
+      while (p.lvl < 27 && p.xp >= xpFor(p.lvl + 1)) this.levelUp();
+    }
+    newSpells(school) {
+      const s = this.spells().filter(k => DC.SPELLS[k].school === school).pop();
+      this.say(`You have mastered a new spell: ${DC.SPELLS[s].name}!`, 'good');
+      this.p.quick ||= s;
+    }
+    levelUp() {
+      const p = this.p, h = this.maxHp(), m = this.maxMp();
+      p.lvl++; p.hp += this.maxHp() - h; p.mp += this.maxMp() - m;
+      this.say(`You are now level ${p.lvl}!`, 'good'); this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 1, color: '#ffe27a' });
+      if (p.lvl % 2 === 0) { p.statPts++; this.say('You may raise an attribute.', 'good'); }
+    }
+
+    // ---- player attacks ----
+    hitChance(acc, ev) { return clamp(0.72 + (acc - ev) * 0.03, 0.12, 0.97); }
+    strike(m, { ranged = false, mult = 1, sure = false } = {}) {
+      const s = this.attackStats(ranged), d = this.def(m), w = s.w, p = this.p, R = this.rng;
+      if (m.hidden) this.reveal(m);
+      const helpless = m.state === 'sleep' && !d.inert || m.st.stun, wary = m.st.conf || m.state === 'flee';
+      if (!helpless && !sure && !d.inert && !R.chance(this.hitChance(s.acc, d.ev))) { this.num(m, 'miss', '#aaa'); this.say(`You miss ${this.mname(m)}.`, 'dim'); if (m.state === 'sleep') this.wake(m); return 0; }
+      let dmg = this.dmgRoll(s.base) * s.mult * mult + s.bonus, verb = ranged ? 'shoot' : 'hit';
+      if (helpless && !ranged) { dmg *= w.skill === 'short' ? 3 + p.skills.stealth * 0.1 : 1.8; verb = m.state === 'sleep' ? 'stab' : 'crush'; this.train('stealth', 3); }
+      else if (wary && w.skill === 'short') { dmg *= 1.6; verb = 'stab'; }
+      dmg = Math.max(1, dmg - R.int(0, d.ac));
+      let extra = 0;
+      const el = w.brand && DC.BRANDS[w.brand].el;
+      if (w.brand === 'flaming' || w.brand === 'freezing') extra = this.resist(m, dmg * 0.35, el);
+      if (w.brand === 'holy' && d.res?.holy < 0) extra = dmg * 0.75;
+      if (w.brand === 'storm' && R.chance(0.3)) { extra = this.resist(m, R.int(4, 12 + p.lvl), 'elec'); this.fx.push({ type: 'burst', x: m.x, y: m.y, rad: 0, color: EL_COLOR.elec }); }
+      const total = Math.round(dmg + extra);
+      this.say(`You ${verb} ${this.mname(m)} for ${total}.`, 'hit');
+      this.hurt(m, total, 'phys', p);
+      if (w.brand === 'vampiric' && !d.undead && !d.inert && R.chance(0.6)) this.heal(1 + total * 0.18);
+      if (m.hp > 0) {
+        if (w.brand === 'venom') this.poison(m, 3);
+        if (w.brand === 'freezing' && R.chance(0.2)) this.afflict(m, 'slow', 3);
+        if (w.skill === 'maces' && !ranged && !d.boss && R.chance(0.12 + p.skills.maces * 0.01)) { this.afflict(m, 'stun', 2); this.say(`${cap(this.mname(m))} is stunned!`, 'good'); }
+      }
+      return total;
+    }
+    melee(m) {
+      const p = this.p, s = this.attackStats();
+      this.fx.push({ type: 'lunge', who: 0, x: m.x, y: m.y });
+      this.train(s.w.range ? 'fighting' : s.w.skill, 2); this.train('fighting');
+      this.strike(m);
+      if (s.w.skill === 'axes') for (const o of this.lv.mons.slice()) if (o !== m && !o.ally && !o.hidden && cheb(o, p) === 1) this.strike(o, { mult: 0.65 });
+      if (DC.RACES[p.race].headbutt && m.hp > 0 && this.rng.chance(0.3)) { const d = this.rng.int(3, 6 + p.lvl); this.say(`You headbutt ${this.mname(m)} for ${d}.`, 'hit'); this.hurt(m, d, 'phys', p); }
+      this.noise(5);
+      this.spend(s.delay);
+    }
+    fire(x, y) {
+      const p = this.p, s = this.attackStats(true);
+      if (!s.w.range) { this.say('You are not wielding a bow.', 'dim'); return false; }
+      if (x === p.x && y === p.y || !this.vis[idx(x, y)]) return false;
+      this.train('bows', 2); this.train('fighting', 0.5);
+      let end = { x, y }, hit = null;
+      for (const [a, b] of DC.line(this.lv.t, p.x, p.y, x, y)) {
+        end = { x: a, y: b };
+        if (opaque(this.tile(a, b))) break;
+        const m = this.monAt(a, b);
+        if (m && !m.ally && (m.state === 'sleep' || m.hidden || this.def(m).inert || this.rng.chance(this.hitChance(s.acc, this.def(m).ev)))) { hit = m; break; }
+        if (m && !m.ally) this.num(m, 'miss', '#aaa');
+      }
+      this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: end.x, y: end.y, color: '#e8d9a0' });
+      if (hit) this.strike(hit, { ranged: true, sure: true }); else this.say('Your shot flies wide.', 'dim');
+      this.noise(4); this.spend(s.delay);
+      return true;
+    }
+
+    // ---- statuses ----
+    afflict(a, k, n) {
+      if (!this.isPlayer(a)) { const d = this.def(a); if (d.inert) return; if (d.boss && ['stun', 'fear', 'conf'].includes(k)) return; if (d.unique) n = Math.ceil(n / 2); }
+      a.st[k] = Math.max(a.st[k] || 0, n);
+      if (this.isPlayer(a)) this.interrupt = true;
+    }
+    poison(a, n) {
+      const r = this.isPlayer(a) ? this.res('pois') : this.def(a).res?.pois || 0;
+      if (r > 1 || (r === 1 && this.rng.chance(0.7))) return;
+      a.st.pois = Math.min(25, (a.st.pois || 0) + n);
+    }
+    wake(m) { if (m.hidden || this.def(m).inert) return; m.state = 'hunt'; m.lost = 0; m.tx = this.p.x; m.ty = this.p.y; }
+    noise(rad) { for (const m of this.lv.mons) if (!m.ally && cheb(m, this.p) <= rad && m.state !== 'hunt' && m.state !== 'flee' && this.rng.chance(rad > 20 ? 1 : 0.55)) this.wake(m); }
+    reveal(m) { m.hidden = false; m.met = true; this.wake(m); this.interrupt = true; this.say('The chest grows teeth. It is a mimic!', 'bad'); }
+
+    // ---- areas ----
+    actorsIn(x, y, rad) { return [this.p, ...this.lv.mons].filter(a => cheb(a, { x, y }) <= rad && (rad < 2 || (a.x - x) ** 2 + (a.y - y) ** 2 <= rad * rad + 1)); }
+    disc(x, y, rad) {
+      const v = DC.fov(this.lv.t, x, y, rad + 1), out = [];
+      for (let b = y - rad; b <= y + rad; b++) for (let a = x - rad; a <= x + rad; a++)
+        if (DC.inside(a, b) && v[idx(a, b)] && !opaque(this.tile(a, b)) && (rad < 2 || (a - x) ** 2 + (b - y) ** 2 <= rad * rad + 1)) out.push([a, b]);
+      return out;
+    }
+    cloud(x, y, el, turns, dmg, src) {
+      const l = this.lv, c = l.clouds.find(c => c.x === x && c.y === y);
+      if (c) Object.assign(c, { el, turns, dmg, mine: src }); else l.clouds.push({ x, y, el, turns, dmg, mine: src });
+    }
+    teleport(a, min, max) {
+      const d = this.flood(a.x, a.y), foes = this.isPlayer(a) ? this.threats() : [this.p];
+      const c = [];
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const r = cheb(a, { x, y });
+        if (r < min || r > max || d[idx(x, y)] < 0 || !walkable(this.tile(x, y)) || this.monAt(x, y) || (x === this.p.x && y === this.p.y)) continue;
+        if (max < 20 && !this.vis[idx(x, y)] && this.isPlayer(a)) continue;
+        if (this.lv.clouds.some(q => q.x === x && q.y === y)) continue;
+        c.push({ x, y, s: Math.min(9, ...foes.map(f => cheb(f, { x, y }))) + this.rng.next() });
+      }
+      if (!c.length) return false;
+      c.sort((p, q) => q.s - p.s);
+      const to = max < 20 ? c[0] : this.rng.pick(c.slice(0, Math.ceil(c.length / 2)));
+      this.fx.push({ type: 'burst', x: a.x, y: a.y, rad: 0, color: '#ff9cf0' }, { type: 'burst', x: to.x, y: to.y, rad: 0, color: '#ff9cf0' });
+      a.x = to.x; a.y = to.y;
+      if (this.isPlayer(a)) { this.floods = {}; this.look(); }
+      return true;
+    }
+
+    // ---- magic ----
+    beamPath(x, y, len = VIEW) {
+      const p = this.p, out = DC.line(this.lv.t, p.x, p.y, x, y), n = out.length;
+      for (let i = n + 1; i <= len; i++) out.push([Math.round(p.x + ((x - p.x) * i) / n), Math.round(p.y + ((y - p.y) * i) / n)]);
+      const stop = out.findIndex(([a, b]) => !DC.inside(a, b) || opaque(this.tile(a, b)));
+      return stop < 0 ? out : out.slice(0, stop);
+    }
+    cast(k, x, y) {
+      const s = DC.SPELLS[k], p = this.p, R = this.rng;
+      if (!s || !this.spells().includes(k)) return false;
+      if (p.mp < s.mp) { this.say(`You need ${s.mp} mana for ${s.name}.`, 'warn'); return false; }
+      if (s.target !== 'self' && (x == null || !this.vis[idx(x, y)] || (x === p.x && y === p.y))) { this.say('You need a target in view.', 'dim'); return false; }
+      if (k === 'raise' && !this.raisable().length) { this.say('There are no corpses in view.', 'dim'); return false; }
+      p.mp -= s.mp; p.quick = s.target === 'self' ? p.quick : k;
+      this.train(s.school, 2 + s.tier); this.train('spellcasting', 1 + s.tier / 2);
+      if (p.equip.weapon && this.weapon().skill === 'staves') this.train('staves', 0.5);
+      const loud = 3 + s.tier * 2; // heard after it lands, so a sleeper cannot wake in time to dodge
+      if (R.chance(this.failChance(k) / 100)) { this.noise(loud); this.say(`You fumble ${s.name}.`, 'warn'); this.spend(100); return true; }
+      const pw = this.power(s.school), color = EL_COLOR[s.el], roll = () => R.dice(s.dice, s.die(pw));
+      const zap = (m, dmg) => {
+        const got = this.hurt(m, Math.max(1, dmg - R.int(0, this.def(m).ac >> 1)), s.el, p);
+        if (s.slow && m.hp > 0 && R.chance(0.5)) this.afflict(m, 'slow', s.slow);
+        if (s.leech && !this.def(m).undead) this.heal(got * s.leech);
+        return got;
+      };
+      if (s.target === 'bolt') {
+        let hit = null, end = [x, y];
+        for (const [a, b] of DC.line(this.lv.t, p.x, p.y, x, y)) {
+          end = [a, b];
+          if (opaque(this.tile(a, b))) break;
+          const m = this.monAt(a, b);
+          if (m && !m.ally && !m.hidden && (s.sure || this.def(m).inert || m.state === 'sleep' || R.chance(clamp(0.86 + pw / 300 - this.def(m).ev * 0.012, 0.3, 0.98)))) { hit = m; break; }
+          if (m && !m.ally) this.num(m, 'miss', '#aaa');
+        }
+        this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: end[0], y: end[1], color });
+        if (!hit) this.say(`${s.name} strikes nothing.`, 'dim');
+        const done = new Set();
+        for (let n = 0, m = hit; m && n <= (s.chain || 0); n++) {
+          done.add(m.id);
+          const at = { x: m.x, y: m.y }, dmg = zap(m, roll() * 0.8 ** n);
+          this.say(`${s.name} hits ${this.mname(m)} for ${dmg}.`, 'hit');
+          m = s.chain && this.hostiles().filter(o => !done.has(o.id) && cheb(o, at) <= 4).sort((a, b) => cheb(a, at) - cheb(b, at))[0];
+          if (m) this.fx.push({ type: 'bolt', fx: at.x, fy: at.y, x: m.x, y: m.y, color });
+        }
+      } else if (s.target === 'beam') {
+        const path = this.beamPath(x, y), last = path[path.length - 1];
+        if (last) this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: last[0], y: last[1], color, wide: true });
+        for (const [a, b] of path) { const m = this.monAt(a, b); if (m && !m.ally && !m.hidden) this.say(`${s.name} sears ${this.mname(m)} for ${zap(m, roll())}.`, 'hit'); }
+      } else if (s.target === 'ball') {
+        let c = [x, y];
+        for (const [a, b] of DC.line(this.lv.t, p.x, p.y, x, y)) { if (opaque(this.tile(a, b))) break; c = [a, b]; const m = this.monAt(a, b); if (m && !m.ally) break; }
+        this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: c[0], y: c[1], color }, { type: 'burst', x: c[0], y: c[1], rad: s.rad, color });
+        for (const [a, b] of this.disc(c[0], c[1], s.rad)) {
+          if (s.cloud) this.cloud(a, b, s.cloud, R.int(4, 7), 3 + pw / 12, true);
+          if (a === p.x && b === p.y) { this.say(`You are caught in your own ${s.name}!`, 'bad'); this.hurt(p, roll() * 0.5, s.el, null, `consumed by ${s.name}`); continue; }
+          const m = this.monAt(a, b); if (m && !m.ally) { if (m.hidden) this.reveal(m); this.say(`${s.name} hits ${this.mname(m)} for ${zap(m, roll())}.`, 'hit'); }
+        }
+      } else if (k === 'ignite') {
+        this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 1, color });
+        for (const [a, b] of this.disc(p.x, p.y, 1)) if (a !== p.x || b !== p.y) {
+          if (R.chance(0.6)) this.cloud(a, b, 'fire', 3, 2 + pw / 14, true);
+          const m = this.monAt(a, b); if (m && !m.ally) this.say(`Cinders burn ${this.mname(m)} for ${zap(m, R.dice(3, 3 + pw / 9))}.`, 'hit');
+        }
+      } else if (k === 'icearmour') { p.st.rime = 20 + (pw >> 1); this.say('Rime crackles over your skin.', 'good'); }
+      else if (k === 'blink') { if (!this.teleport(p, 3, 6)) this.say('There is nowhere to go.', 'dim'); }
+      else if (k === 'terror') { for (const m of this.threats()) if (R.chance(0.9 - this.def(m).hd * 0.04 + pw / 200)) this.afflict(m, 'fear', 6 + (pw >> 4)); this.say('A soundless scream rolls outward.', 'good'); }
+      else if (k === 'bonenova') {
+        this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 5, color });
+        let got = 0; for (const m of this.hostiles()) got += zap(m, R.dice(4, 4 + pw / 6));
+        this.say(`You reap ${got} life from everything in view.`, 'good'); this.heal(got * 0.2);
+      } else if (k === 'raise') {
+        let n = 0;
+        for (const c of this.raisable()) {
+          if (this.lv.mons.filter(m => m.ally).length >= 3 + (pw / 25 | 0)) break;
+          const at = this.monAt(c.x, c.y) || (c.x === p.x && c.y === p.y) ? this.freeNear(c.x, c.y) : [c.x, c.y];
+          if (!at) continue;
+          this.lv.corpses.splice(this.lv.corpses.indexOf(c), 1); n++;
+          const hp = Math.round(this.def(c).hp * (0.7 + pw / 150));
+          this.lv.mons.push(this.makeMon(c.k, ...at, { ally: true, hp, max: hp, state: 'hunt', ttl: 50 + pw, raised: true, summoned: true }));
+        }
+        this.say(`${n} corpse${n === 1 ? '' : 's'} stand${n === 1 ? 's' : ''} up, and look${n === 1 ? 's' : ''} to you.`, 'good');
+      }
+      this.noise(loud);
+      this.spend(100);
+      return true;
+    }
+    raisable() { return this.lv.corpses.filter(c => this.sees(c) && !DC.MONSTERS[c.k].unique).sort((a, b) => DC.MONSTERS[b.k].hd - DC.MONSTERS[a.k].hd); }
+
+    ability(x, y) {
+      const p = this.p, k = DC.RACES[p.race].ability, a = DC.ABILITIES[k], R = this.rng;
+      if (p.cd > 0) { this.say(`${a.name} is ready in ${p.cd} turns.`, 'dim'); return false; }
+      if (k === 'secondwind') { this.heal(this.maxHp() * 0.4); delete p.st.pois; }
+      else if (k === 'stoneskin') p.st.stone = 15;
+      else if (k === 'scurry') p.st.haste = 10;
+      else if (k === 'blink') { if (!this.teleport(p, 3, 6)) return false; }
+      else if (k === 'spores') { this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 2, color: '#b7e07a' }); for (const m of this.hostiles()) if (cheb(m, p) <= 2) { this.wake(m); this.afflict(m, 'conf', 7); } }
+      else if (k === 'siphon') { let got = 0; for (const m of this.hostiles()) if (cheb(m, p) === 1) got += this.hurt(m, R.int(4, 8 + p.lvl * 2), 'arcane', p); if (!got) { this.say('Nothing adjacent to drain.', 'dim'); return false; } this.heal(got); }
+      else if (k === 'breath') {
+        if (x == null || (x === p.x && y === p.y)) return false;
+        const path = this.beamPath(x, y, 6); if (!path.length) return false;
+        const e = path[path.length - 1]; this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: e[0], y: e[1], color: EL_COLOR.fire, wide: true });
+        for (const [a, b] of path) { const m = this.monAt(a, b); if (m && !m.ally && !m.hidden) this.hurt(m, R.dice(2, 4 + p.lvl + p.skills.fire * 0.7), 'fire', p); }
+      } else if (k === 'charge') {
+        const m = x != null && this.monAt(x, y);
+        if (!m || m.ally || !this.sees(m)) { this.say('Charge at an enemy in view.', 'dim'); return false; }
+        if (cheb(m, p) > 1) {
+          const path = DC.line(this.lv.t, p.x, p.y, m.x, m.y).slice(0, -1);
+          if (path.some(([a, b]) => !walkable(this.tile(a, b)) || this.monAt(a, b))) { this.say('Something is in the way.', 'dim'); return false; }
+          [p.x, p.y] = path[path.length - 1]; this.floods = {}; this.look();
+        }
+        this.strike(m, { mult: 2, sure: true }); if (m.hp > 0) this.afflict(m, 'stun', 1);
+      }
+      this.say(`You use ${a.name}.`, 'good');
+      p.cd = a.cd; this.spend(100);
+      return true;
+    }
+    invoke() {
+      const p = this.p, R = this.rng;
+      if (!p.god) { this.say('You follow no god. Find an altar.', 'dim'); return false; }
+      if (p.piety < 25) { this.say(`${DC.GODS[p.god].name} is not impressed yet (needs 25 piety).`, 'dim'); return false; }
+      p.piety -= 25; this.say(`You invoke ${DC.GODS[p.god].name}: ${DC.GODS[p.god].power}!`, 'god');
+      if (p.god === 'kharos') { this.afflict(p, 'might', 12); this.afflict(p, 'haste', 12); }
+      if (p.god === 'lumenna') { this.heal(this.maxHp() / 2); for (const k of ['pois', 'conf', 'slow', 'drain']) delete p.st[k]; for (const m of this.hostiles()) if (this.def(m).undead) this.hurt(m, R.int(8, 14 + p.lvl * 2), 'holy', p); }
+      if (p.god === 'nyxoth') for (let i = 0; i < 3; i++) this.ally('wraith', 30);
+      if (p.god === 'zimbel') {
+        const n = R.int(1, 6); this.say(`The bones show ${n}.`, 'god');
+        if (n === 1) { this.afflict(p, 'conf', 4); this.say('Zimbel laughs until he cries.', 'warn'); }
+        if (n === 2 || n === 3) this.heal(this.maxHp());
+        if (n === 4) { this.afflict(p, 'haste', 20); this.afflict(p, 'might', 20); }
+        if (n === 5) for (const m of this.threats()) this.afflict(m, 'stun', 5);
+        if (n === 6) { this.dropAt(p.x, p.y, this.randomGear(R, this.depth, 2)); this.say('Something shiny lands at your feet.', 'good'); }
+      }
+      this.spend(100);
+      return true;
+    }
+    ally(k, ttl) { const c = this.freeNear(this.p.x, this.p.y); if (c) this.lv.mons.push(this.makeMon(k, ...c, { ally: true, state: 'hunt', ttl, summoned: true })); }
+    pray() {
+      const p = this.p, g = this.lv.altars[idx(p.x, p.y)];
+      if (this.tile(p.x, p.y) !== T.ALTAR) { this.say('There is no altar here.', 'dim'); return false; }
+      if (p.god === g) {
+        if (p.gold < 40) { this.say('You need 40 gold for a worthy offering.', 'dim'); return false; }
+        p.gold -= 40; p.piety = Math.min(100, p.piety + 15); this.say(`${DC.GODS[g].name} accepts your gold.`, 'god');
+      } else {
+        if (p.god) this.say(`You abandon ${DC.GODS[p.god].name}.`, 'warn');
+        p.god = g; p.piety = 25; this.say(`You kneel to ${DC.GODS[g].name}. ${DC.GODS[g].passive}`, 'god');
+      }
+      this.spend(100);
+      return true;
+    }
+
+    // ---- items in use ----
+    use(it) {
+      const d = DC.ITEMS[it.k], p = this.p, R = this.rng, fresh = !this.known[it.k];
+      if (d.slot) return this.equip(it);
+      if (it.k === 'tome') {
+        for (let i = 0; i < 2; i++) p.skills[it.school] = Math.min(27, p.skills[it.school] + 1);
+        this.say(`The tome teaches you ${DC.SKILLS[it.school]} (now ${p.skills[it.school]}).`, 'good'); this.newSpells(it.school);
+        p.use[it.school] += 3; this.useUp(it); this.spend(200); return true;
+      }
+      if (d.cat !== 'potion' && d.cat !== 'scroll') return false;
+      this.useUp(it); this.known[it.k] = true;
+      if (fresh) this.say(`It is a ${d.cat} of ${d.name}.`, 'item');
+      const half = DC.RACES[p.race].undead ? 0.5 : 1;
+      switch (it.k) {
+        case 'p_heal': this.heal((12 + this.maxHp() * 0.45) * half); delete p.st.pois; this.say('Your wounds close.', 'good'); break;
+        case 'p_magic': p.mp = this.maxMp(); this.say('Your mind brims with magic.', 'good'); break;
+        case 'p_might': p.st.might = 25; this.say('You feel mighty.', 'good'); break;
+        case 'p_haste': p.st.haste = 20; this.say('The world slows down.', 'good'); break;
+        case 'p_stone': p.st.stone = 30; this.say('Your skin turns to stone.', 'good'); break;
+        case 'p_brill': p.st.brill = 30; this.say('Everything is suddenly obvious.', 'good'); break;
+        case 'p_xp': this.gainXp(xpFor(p.lvl + 1) - p.xp); break;
+        case 'p_conf': this.afflict(p, 'conf', 7); this.say('The room spins.', 'bad'); break;
+        case 'p_pois': this.poison(p, 6); this.say('That was not a potion.', 'bad'); break;
+        case 's_tele': this.teleport(p, 14, 99); this.say('You are elsewhere.', 'good'); break;
+        case 's_blink': this.teleport(p, 3, 7); this.say('You blink.', 'good'); break;
+        case 's_enchw': { const w = p.equip.weapon; if (w && w.plus < 9) { w.plus++; this.say(`Your weapon glows: ${this.itemName(w)}.`, 'good'); } else this.say('Your hands glow briefly.', 'dim'); break; }
+        case 's_encha': { const a = ['body', 'shield', 'helm', 'boots'].map(s => p.equip[s]).filter(a => a && a.plus < 9); if (a.length) { const w = R.pick(a); w.plus++; this.say(`Your armour glows: ${this.itemName(w)}.`, 'good'); } else this.say('Your skin glows briefly.', 'dim'); break; }
+        case 's_map': this.lv.t.forEach((v, i) => { if (v !== T.WALL) for (const [a, b] of [[0, 0], ...DIRS]) this.lv.seen[i + a + b * W] ||= 2; }); this.say('The floor unrolls in your mind.', 'good'); break;
+        case 's_fear': for (const m of this.threats()) this.afflict(m, 'fear', 12); this.say('Your enemies remember other appointments.', 'good'); break;
+        case 's_acq': this.dropAt(p.x, p.y, this.randomGear(R, this.depth, 2)); this.pickup(); break;
+        case 's_immo': this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 2, color: EL_COLOR.fire }); for (const [a, b] of this.disc(p.x, p.y, 2)) if (a !== p.x || b !== p.y) { this.cloud(a, b, 'fire', 5, 4 + this.depth, true); } this.say('Flames roar up around you!', 'bad'); break;
+        case 's_noise': this.noise(99); this.say('A horrible shriek echoes through the halls.', 'bad'); break;
+      }
+      if (d.cat === 'potion') this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 0, color: `hsl(${this.looks[it.k][1]},80%,65%)` });
+      this.spend(100);
+      return true;
+    }
+    equip(it) {
+      const p = this.p, d = DC.ITEMS[it.k], r = DC.RACES[p.race];
+      if (r.noSlot === d.slot) { this.say(`${r.name}s cannot wear that.`, 'warn'); return false; }
+      const off = [p.equip[d.slot]];
+      if (d.slot === 'shield' && p.equip.weapon && DC.ITEMS[p.equip.weapon.k].hands === 2) off.push(p.equip.weapon);
+      if (d.hands === 2 && p.equip.shield) off.push(p.equip.shield);
+      const real = off.filter(Boolean);
+      if (p.inv.length - 1 + real.length > BAG) { this.say('Your bag is too full to swap that.', 'warn'); return false; }
+      p.inv.splice(p.inv.indexOf(it), 1);
+      for (const o of real) { p.equip[DC.ITEMS[o.k].slot] = null; p.inv.push(o); }
+      p.equip[d.slot] = it; this.fitVitals();
+      this.say(`You ${d.slot === 'weapon' ? 'wield' : 'put on'} ${this.itemName(it)}.`, 'item');
+      this.spend(d.slot === 'body' ? 300 : 100);
+      return true;
+    }
+    unequip(slot) {
+      const p = this.p, it = p.equip[slot]; if (!it) return false;
+      if (p.inv.length >= BAG) { this.say('Your bag is full.', 'warn'); return false; }
+      p.equip[slot] = null; p.inv.push(it); this.fitVitals(); this.say(`You remove ${this.itemName(it)}.`, 'item'); this.spend(100); return true;
+    }
+    fitVitals() { const p = this.p; p.hp = Math.min(p.hp, this.maxHp()); p.mp = Math.min(p.mp, this.maxMp()); }
+    drop(it) {
+      const p = this.p; p.inv.splice(p.inv.indexOf(it), 1);
+      this.lv.items.push({ x: p.x, y: p.y, item: it, dropped: true }); this.say(`You drop ${this.itemName(it)}.`, 'dim'); this.spend(50); return true;
+    }
+    raiseStat(k) { const p = this.p; if (p.statPts < 1) return; p.statPts--; p[k] += 2; this.say(`Your ${DC.PROPS[k]} rises to ${p[k]}.`, 'good'); }
+
+    // ---- movement ----
+    move(dx, dy) {
+      const p = this.p, R = this.rng;
+      if (p.st.conf && R.chance(0.4)) [dx, dy] = R.pick(DIRS);
+      const x = p.x + dx, y = p.y + dy, t = this.tile(x, y), m = this.monAt(x, y);
+      if (m && !m.ally) { if (m.hidden) { this.reveal(m); this.spend(100); return true; } this.melee(m); return true; }
+      if (t === T.CHEST) return this.openChest(x, y);
+      if (!walkable(t)) {
+        if (p.st.conf) { this.say('You stumble.', 'dim'); this.spend(100); return true; }
+        if (DC.isDeep(t)) this.say(t === T.LAVA ? 'You would rather not swim in lava.' : 'The water is too deep.', 'dim');
+        return false;
+      }
+      if (t === T.DOOR) this.setTile(x, y, T.OPEN);
+      if (m) { m.x = p.x; m.y = p.y; }
+      this.fx.push({ type: 'step', who: 0, x: p.x, y: p.y });
+      p.x = x; p.y = y; this.floods = {};
+      this.train('stealth', 0.02); this.train('dodging', 0.02);
+      this.look(); this.pickup();
+      if (this.over) return true;
+      if (t === T.ALTAR) this.say(`An altar of ${DC.GODS[this.lv.altars[idx(x, y)]].name}. Press p to ${this.p.god === this.lv.altars[idx(x, y)] ? 'offer 40 gold' : 'worship'}.`, 'god');
+      if (t === T.DOWN) this.say('Stairs lead down (>).', 'dim');
+      this.spend((DC.RACES[p.race].moveDelay || 100) * (t === T.SHALLOW ? 1.3 : 1));
+      return true;
+    }
+    openChest(x, y) {
+      this.setTile(x, y, T.FLOOR);
+      const R = new Rng(hashSeed(this.lv.seed, 'chest', x, y));
+      this.dropAt(x, y, this.randomGear(R, this.depth, 1)); this.dropAt(x, y, this.makeItem('gold', R.int(10, 25) + this.depth * 6));
+      if (R.chance(0.5)) this.dropAt(x, y, this.randomCons(R, this.depth));
+      this.say('The chest creaks open.', 'item'); this.spend(100); return true;
+    }
+    closeDoor() {
+      for (const [dx, dy] of DIRS) { const x = this.p.x + dx, y = this.p.y + dy; if (this.tile(x, y) === T.OPEN && !this.monAt(x, y)) { this.setTile(x, y, T.DOOR); this.look(); this.say('You close the door.', 'dim'); this.spend(100); return true; } }
+      this.say('No open door beside you.', 'dim'); return false;
+    }
+    stairs(dir) {
+      const here = idx(this.p.x, this.p.y);
+      if (dir === 'down' && here === this.lv.down) { this.enter(this.depth + 1, 'down'); return true; }
+      if (dir === 'up' && here === this.lv.up) {
+        if (this.depth === 1) { this.say('The way out is sealed. Only the Orb will open it.', 'warn'); return false; }
+        this.enter(this.depth - 1, 'up'); return true;
+      }
+      return false;
+    }
+    wait() { this.spend(100); return true; }
+    rest(max = 250) {
+      if (this.threats().length) { this.say('You cannot rest with enemies in view.', 'warn'); return false; }
+      const p = this.p; this.interrupt = false;
+      const full = () => p.hp >= this.maxHp() && p.mp >= this.maxMp() && !p.st.pois && !p.st.drain && !p.st.conf;
+      if (full()) { this.wait(); return true; }
+      for (let i = 0; i < max && !full() && !this.interrupt && !this.over; i++) this.spend(100);
+      return true;
+    }
+
+    // One step of a path over tiles the player knows. Returns false when there is no way.
+    route(goals) {
+      const p = this.p, l = this.lv, from = new Int32Array(W * H).fill(-1), start = idx(p.x, p.y), q = [start];
+      from[start] = start;
+      const bad = new Set(l.clouds.map(c => idx(c.x, c.y)));
+      for (const m of l.mons) if (!m.ally && (m.hidden || this.def(m).inert) && l.seen[idx(m.x, m.y)]) bad.add(idx(m.x, m.y));
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h];
+        if (c !== start && goals(c)) { let n = c; while (from[n] !== start) n = from[n]; return [(n % W) - p.x, ((n / W) | 0) - p.y]; }
+        if (c !== start && (l.t[c] === T.CHEST || bad.has(c))) continue;
+        for (const [dx, dy] of DIRS) { const n = c + dx + dy * W; if (from[n] < 0 && l.seen[n] && (walkable(l.t[n]) || l.t[n] === T.CHEST)) { if (bad.has(n) && !goals(n)) continue; from[n] = c; q.push(n); } }
+      }
+      return null;
+    }
+    // Returns 'moved', 'blocked' (enemies in view) or 'done' (nothing left to find).
+    explore() {
+      if (this.threats().length) { this.say('Not with enemies in view. (Tab attacks.)', 'warn'); return 'blocked'; }
+      const l = this.lv, want = new Set(l.items.filter(o => !o.dropped && (o.item.k !== 'orb' || this.lichDead)).map(o => idx(o.x, o.y)));
+      for (const m of l.mons) if (m.hidden) want.add(idx(m.x, m.y));
+      const edge = n => c => (l.seen[c] === 2 && walkable(l.t[c])) || (l.seen[c] && (want.has(c) || l.t[c] === T.CHEST || (walkable(l.t[c]) && DIRS.slice(0, n).some(([dx, dy]) => !l.seen[c + dx + dy * W]))));
+      const s = this.route(edge(4)) || this.route(edge(8));
+      if (!s) return 'done';
+      this.move(...s);
+      return 'moved';
+    }
+    travel(x, y) {
+      if (this.threats().length) return false;
+      const s = this.route(c => c === idx(x, y));
+      return s ? this.move(...s) : false;
+    }
+    autofight() {
+      const m = this.nearest(), p = this.p;
+      if (!m) { this.say('No enemies in view.', 'dim'); return false; }
+      if (this.weapon().range && cheb(m, p) > 1) return this.fire(m.x, m.y);
+      if (cheb(m, p) === 1) return this.move(m.x - p.x, m.y - p.y);
+      const d = this.flood(m.x, m.y), best = this.stepBy(p, d, 1);
+      if (!best) { this.say('You cannot reach it.', 'dim'); return false; }
+      return this.move(best[0] - p.x, best[1] - p.y);
+    }
+    stepBy(a, d, sign, fly = false) {
+      const here = d[idx(a.x, a.y)], opts = [];
+      for (const [dx, dy] of DIRS) {
+        const x = a.x + dx, y = a.y + dy, i = idx(x, y);
+        if (d[i] < 0 || !walkable(this.lv.t[i], fly)) continue;
+        const o = this.monAt(x, y);
+        if (o && !(this.isPlayer(a) && o.ally)) continue;
+        if (!this.isPlayer(a) && x === this.p.x && y === this.p.y) continue;
+        let s = (d[i] - here) * sign + this.rng.next() * 0.3;
+        if (this.lv.clouds.some(c => c.x === x && c.y === y)) s += 1.5;
+        if (s < 0.6) opts.push([x, y, s]);
+      }
+      return opts.sort((p, q) => p[2] - q[2])[0] || null;
+    }
+
+    // ---- time ----
+    spend(delay) {
+      const p = this.p;
+      if (p.st.haste) delay *= 0.66;
+      if (p.st.slow) delay *= 1.4;
+      const before = Math.floor(this.time / 100); this.time += delay;
+      for (const m of this.lv.mons.slice()) {
+        if (this.over) return;
+        m.energy += (delay * this.def(m).speed / 100) * (m.st.haste ? 1.5 : 1) * (m.st.slow ? 0.6 : 1);
+        while (m.energy >= 100 && m.hp > 0 && !this.over) { m.energy -= 100; this.act(m); }
+      }
+      for (let i = before; i < Math.floor(this.time / 100) && !this.over; i++) this.tick();
+      if (!this.over) this.look();
+    }
+    tick() {
+      const p = this.p, l = this.lv, R = this.rng;
+      this.turn++;
+      if (p.st.pois) this.hurt(p, 1 + (p.st.pois >> 3), null, null, 'succumbed to poison');
+      if (this.over) return;
+      if (p.cd > 0) p.cd--;
+      const mh = this.maxHp(), mm = this.maxMp();
+      if (!p.st.drain && !p.st.pois) p.regenAcc += 0.07 + mh * 0.0045 + this.prop('regen') * 0.12;
+      p.mpAcc += 0.05 + mm * 0.009;
+      if (p.regenAcc >= 1) { const n = p.regenAcc | 0; p.regenAcc -= n; p.hp = Math.min(mh, p.hp + n); if (p.hp > mh * 0.5) this.warned = false; }
+      if (p.mpAcc >= 1) { const n = p.mpAcc | 0; p.mpAcc -= n; p.mp = Math.min(mm, p.mp + n); }
+      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', drain: 'Warmth returns to you.' };
+      for (const k of Object.keys(p.st)) if (--p.st[k] <= 0) { delete p.st[k]; if (names[k]) this.say(names[k], 'dim'); }
+
+      for (const c of l.clouds.slice()) {
+        if (--c.turns <= 0) { l.clouds.splice(l.clouds.indexOf(c), 1); continue; }
+        if (p.x === c.x && p.y === c.y) this.hurt(p, R.int(1, c.dmg), c.el, null, c.el === 'fire' ? 'burned to death' : 'frozen to death');
+        const m = this.monAt(c.x, c.y); if (m && !m.ally && !m.hidden) this.hurt(m, R.int(1, c.dmg), c.el, c.mine ? p : null);
+        if (this.over) return;
+      }
+      for (const m of l.mons.slice()) {
+        if (m.st.pois) this.hurt(m, 1 + (m.st.pois >> 3), null, p);
+        if (m.hp <= 0) continue;
+        for (const k of Object.keys(m.st)) if (--m.st[k] <= 0) delete m.st[k];
+        if (this.def(m).regen) m.hp = Math.min(m.max, m.hp + this.def(m).regen);
+        if (m.ttl && --m.ttl <= 0) { l.mons.splice(l.mons.indexOf(m), 1); if (this.sees(m)) this.say(`${cap(this.mname(m))} collapses into dust.`, 'dim'); }
+      }
+      for (const g of this.telegraphs.slice()) if (--g.turns <= 0) {
+        this.telegraphs.splice(this.telegraphs.indexOf(g), 1);
+        this.fx.push({ type: 'burst', x: g.x, y: g.y, rad: 2, color: '#c04bff' });
+        for (const [a, b] of g.cells) {
+          if (p.x === a && p.y === b) { this.say('The grave-circle erupts beneath you!', 'bad'); this.hurt(p, R.int(20, 38), 'necro', null, 'buried in a grave-circle'); }
+          const m = this.monAt(a, b); if (m?.ally) this.hurt(m, 30, 'phys', null);
+        }
+      }
+      l.corpses = l.corpses.filter(c => this.turn - c.turn < 200);
+      // Wanderers keep long rests from being free.
+      l.age = (l.age || 0) + 1;
+      if (R.chance(l.age < 3000 ? 0.0025 : 0.0008) && l.mons.filter(m => !m.ally).length < 22) {
+        const c = R.int(0, W * H - 1), x = c % W, y = (c / W) | 0;
+        if (l.t[c] === T.FLOOR && !this.vis[c] && !this.monAt(x, y) && cheb({ x, y }, p) > 12) { const m = this.makeMon(this.pickMon(R, this.depth), x, y, { state: 'hunt', stray: true }); m.tx = p.x; m.ty = p.y; l.mons.push(m); }
+      }
+    }
+
+    // ---- monsters ----
+    act(m) {
+      const d = this.def(m), p = this.p, R = this.rng;
+      if (d.inert || m.hidden || m.st.stun) return;
+      const seesYou = this.sees(m), dist = cheb(m, p);
+      if (m.ally) return this.actAlly(m, d);
+      if (m.state === 'sleep' || m.state === 'wander') {
+        if (seesYou) {
+          const c = (m.state === 'sleep' ? 0.24 : 0.75) * (d.boss ? 9 : 1) * (1 - dist * 0.06) * (10 / (10 + this.stealth()));
+          if (R.chance(c)) { this.wake(m); if (dist > 1) this.say(`${cap(this.mname(m))} notices you!`, 'warn'); for (const o of this.lv.mons) if (!o.ally && o.k === m.k && cheb(o, m) <= 4) this.wake(o); }
+          else this.train('stealth', 0.25);
+        }
+        if (m.state === 'wander' && R.chance(0.5)) this.shuffle(m, d);
+        return;
+      }
+      if (seesYou) { m.tx = p.x; m.ty = p.y; m.lost = 0; }
+      else if ((m.lost = (m.lost || 0) + 1) > 14) { if (!d.boss) { m.state = 'wander'; return; } [m.tx, m.ty] = m.home; m.hp = Math.min(m.max, m.hp + 1); }
+      if (m.st.conf && R.chance(0.6)) return this.shuffle(m, d);
+      if (m.st.fear || (d.coward && m.hp < m.max * 0.3 && !m.st.brave)) {
+        if (d.coward && !m.st.fear && R.chance(0.08)) m.st.brave = 20;
+        const s = this.stepBy(m, this.flood(p.x, p.y, d.fly), -1, d.fly);
+        if (s) return this.step(m, s);
+      }
+      // Pick on whoever is closest: the player or a servant.
+      const foe = this.lv.mons.filter(o => o.ally && cheb(o, m) <= 5).concat(seesYou || dist === 1 ? [p] : []).sort((a, b) => cheb(a, m) - cheb(b, m))[0];
+      if (d.boss && this.actLich(m, d, foe)) return;
+      if (foe && this.isPlayer(foe) || (foe && d.ranged)) {
+        const fd = cheb(foe, m);
+        if (d.spells && fd <= 8 && R.chance(0.3) && this.monCast(m, d, foe, R.pick(d.spells))) return;
+        if (d.ranged && fd > 1 && this.sees(m) && R.chance(0.75)) return this.monShoot(m, d, foe, d.ranged.dmg + d.hd * 0.8, 'phys', d.ranged.name, d.ranged.color, true);
+      }
+      if (foe && cheb(foe, m) === 1) return this.monHit(m, d, foe);
+      if (d.erratic && R.chance(d.erratic)) return this.shuffle(m, d);
+      const to = foe || { x: m.tx ?? p.x, y: m.ty ?? p.y };
+      const s = this.stepBy(m, this.flood(to.x, to.y, d.fly), 1, d.fly);
+      if (s) this.step(m, s);
+    }
+    step(m, [x, y]) {
+      if (this.tile(x, y) === T.DOOR) this.setTile(x, y, T.OPEN);
+      if (this.sees(m) || this.vis[idx(x, y)]) this.fx.push({ type: 'step', who: m.id, x: m.x, y: m.y });
+      m.x = x; m.y = y;
+    }
+    shuffle(m, d) {
+      const o = DIRS.map(([a, b]) => [m.x + a, m.y + b]).filter(([x, y]) => walkable(this.tile(x, y), d.fly) && !this.monAt(x, y) && (x !== this.p.x || y !== this.p.y));
+      if (o.length) this.step(m, this.rng.pick(o));
+    }
+    actAlly(m, d) {
+      const p = this.p, foe = this.hostiles().filter(o => !this.def(o).inert && o.state !== 'sleep').sort((a, b) => cheb(a, m) - cheb(b, m))[0];
+      if (foe && cheb(foe, m) === 1) {
+        if (this.rng.chance(this.hitChance(9 + d.hd * 1.3, this.def(foe).ev))) {
+          const n = Math.max(1, this.dmgRoll(d.dmg) - this.rng.int(0, this.def(foe).ac));
+          this.fx.push({ type: 'lunge', who: m.id, x: foe.x, y: foe.y }); this.hurt(foe, n, 'phys', m);
+        }
+        return;
+      }
+      if (!foe && cheb(m, p) <= 2) return this.rng.chance(0.3) ? this.shuffle(m, d) : undefined;
+      const to = foe || p, s = this.stepBy(m, this.flood(to.x, to.y, d.fly), 1, d.fly);
+      if (s) this.step(m, s);
+    }
+    monHit(m, d, foe) {
+      const p = this.p, R = this.rng; this.fx.push({ type: 'lunge', who: m.id, x: foe.x, y: foe.y });
+      const acc = 9 + d.hd * 1.15;
+      if (!this.isPlayer(foe)) { if (R.chance(this.hitChance(acc, this.def(foe).ev))) this.hurt(foe, Math.max(1, this.dmgRoll(d.dmg) - R.int(0, this.def(foe).ac)), 'phys', m); return; }
+      this.train('dodging', 0.6 * (this.enc() < 2 ? 1 : 0.3)); if (p.equip.body && DC.ITEMS[p.equip.body.k].ac > 2) this.train('armour', 0.7);
+      if (!R.chance(this.hitChance(acc, this.ev()))) {
+        this.num(p, 'dodge', '#9fd0ff'); this.say(`${cap(this.mname(m))} misses you.`, 'dim');
+        const w = this.weapon(); if (w.skill === 'long' && R.chance(0.25)) { this.say('You riposte!', 'good'); this.strike(m, { mult: 0.7 }); }
+        return;
+      }
+      if (p.equip.shield) { this.train('shields', 1); if (R.chance(this.blockChance())) { this.num(p, 'block', '#d0d0ff'); this.say(`You block ${this.mname(m)}.`, 'dim'); return; } }
+      let n = this.dmgRoll(d.dmg * dmgScale(d) * (m.small ? 0.6 : 1)); n = Math.max(0, n - R.int(0, Math.round(this.ac() * 0.8)));
+      if (d.el) n += this.resist(p, n * 0.3, d.el);
+      if (!n) { this.say(`${cap(this.mname(m))} hits your armour.`, 'dim'); this.num(p, '0', '#ccc'); return; }
+      this.say(`${cap(this.mname(m))} hits you for ${Math.round(n)}.`, 'hurt');
+      this.hurt(p, n, 'phys', m);
+      if (d.poison && R.chance(0.5)) this.poison(p, d.poison);
+      if (d.drain && !this.res('necro') && R.chance(0.35)) { if (!p.st.drain) this.say('The cold touch drains you.', 'bad'); this.afflict(p, 'drain', 10); }
+    }
+    monShoot(m, d, foe, dmg, el, name, color, physical) {
+      const R = this.rng;
+      for (const [a, b] of DC.line(this.lv.t, m.x, m.y, foe.x, foe.y).slice(0, -1)) { const o = this.monAt(a, b); if (o && !o.ally) { const s = this.stepBy(m, this.flood(foe.x, foe.y, d.fly), 1, d.fly); if (s) this.step(m, s); return true; } }
+      this.fx.push({ type: 'bolt', fx: m.x, fy: m.y, x: foe.x, y: foe.y, color });
+      const ev = this.isPlayer(foe) ? this.ev() : this.def(foe).ev;
+      if (this.isPlayer(foe)) { this.train('dodging', 0.6); if (foe.equip.shield && physical && R.chance(this.blockChance())) { this.say(`You block the ${name}.`, 'dim'); return true; } }
+      if (!R.chance(this.hitChance(12 + d.hd, ev))) { if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))}: ${name} misses you.`, 'dim'); return true; }
+      let n = this.dmgRoll(dmg * dmgScale(d));
+      if (this.isPlayer(foe)) n = Math.max(1, n - R.int(0, physical ? this.ac() : this.ac() >> 2));
+      n = this.hurt(foe, n, el, m);
+      if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))} hits you with ${physical ? 'an ' : ''}${name} for ${n}.`, 'hurt');
+      return true;
+    }
+    monCast(m, d, foe, k) {
+      const s = DC.MSPELLS[k], R = this.rng;
+      if (s.dmg) {
+        if (!this.sees(m)) return false;
+        this.monShoot(m, d, foe, 5 + d.hd * s.dmg, s.el, s.name, s.color);
+        if (s.slow && this.isPlayer(foe) && R.chance(0.35)) this.afflict(foe, 'slow', s.slow);
+        return true;
+      }
+      if (k === 'mend') { const o = this.lv.mons.find(o => !o.ally && o.hp < o.max * 0.7 && cheb(o, m) <= 6 && !this.def(o).undead); if (!o) return false; o.hp = Math.min(o.max, o.hp + 8 + d.hd * 2); this.num(o, '+', '#7dff8a'); this.say(`${cap(this.mname(m))} mends ${o === m ? 'itself' : this.mname(o)}.`, 'warn'); return true; }
+      if (k === 'blink') { if (cheb(m, foe) > 2 && m.hp > m.max / 2) return false; return this.teleport(m, 3, 6); }
+      if (k === 'summonbones') return this.summon(m, 'zombie', 2, 6);
+      return false;
+    }
+    summon(m, k, n, max) {
+      if (this.lv.mons.filter(o => o.summoned && !o.ally).length >= max) return false;
+      for (let i = 0; i < n; i++) { const c = this.freeNear(m.x, m.y); if (c) this.lv.mons.push(this.makeMon(k, ...c, { state: 'hunt', summoned: true, met: true, ttl: 60 })); }
+      this.say(`${cap(this.mname(m))} calls the dead to its side!`, 'warn'); return true;
+    }
+    // The Lich King. Returns true if he spent his turn on something other than walking and hitting.
+    actLich(m, d, foe) {
+      const R = this.rng, p = this.p;
+      m.cool = (m.cool || 0) - 1;
+      const phase = m.hp > m.max * 0.66 ? 1 : m.hp > m.max * 0.33 ? 2 : 3;
+      if (phase > (m.phase || 1)) {
+        m.phase = phase;
+        this.say(phase === 2 ? 'Vorthas: "Enough theatre. Rise."' : 'Vorthas: "Then we shall lie down together."', 'boss');
+        this.summon(m, phase === 2 ? 'zombie' : 'skeleton', 3, 9); return true;
+      }
+      if (!foe) return false;
+      if (m.cool <= 0 && this.sees(m)) {
+        m.cool = phase === 3 ? 4 : 6;
+        this.telegraphs.push({ x: p.x, y: p.y, turns: 4, cells: this.disc(p.x, p.y, 2) });
+        this.say('A grave-circle opens beneath you. Move!', 'bad'); this.interrupt = true; return true;
+      }
+      if (cheb(m, foe) > 1 && this.sees(m) && R.chance(0.45)) { this.monShoot(m, d, foe, 24, R.chance(0.5) ? 'cold' : 'necro', 'a lance of grave-light', '#c04bff'); return true; }
+      if (cheb(m, foe) > 3 && R.chance(0.2)) { const c = this.freeNear(foe.x, foe.y, m); if (c) { this.fx.push({ type: 'burst', x: m.x, y: m.y, rad: 1, color: '#c04bff' }); [m.x, m.y] = c; this.say('Vorthas folds the dark and steps through.', 'warn'); return true; } }
+      return false;
+    }
+    score() { return Math.round(this.p.gold + this.p.xp + this.depth * 250 + (this.over?.win ? 10000 + Math.max(0, 15000 - this.turn) / 5 : 0)); }
+  }
+  Object.assign(DC, { Game, xpFor, cheb, cap, EL_COLOR, VIEW, BAG });
+})();

@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import '../src/data.js';
+import '../src/dungeon.js';
+const DC = globalThis.DC, { T, W, H } = DC;
+
+test('every floor of 60 seeds is connected, sealed and has far-apart stairs', () => {
+  for (let seed = 1; seed <= 60; seed++) for (let d = 1; d <= DC.MAX_DEPTH; d++) {
+    const l = DC.generate(seed, d), at = `seed ${seed} depth ${d}`;
+    const dist = DC.flood(l.t, l.up % W, (l.up / W) | 0);
+    l.t.forEach((v, i) => {
+      const x = i % W, y = (i / W) | 0;
+      if (DC.walkable(v)) assert.ok(dist[i] >= 0, `${at}: unreachable tile ${x},${y}`);
+      if (!DC.inside(x, y)) assert.equal(v, T.WALL, `${at}: open border`);
+    });
+    if (d < DC.MAX_DEPTH) assert.ok(dist[l.down] >= 15, `${at}: stairs too close`);
+    else { assert.equal(l.down, -1); assert.ok(dist[DC.idx(...l.extra.orb)] >= 10, `${at}: orb`); }
+  }
+});
+
+test('same seed gives the same level, different seeds differ', () => {
+  assert.deepEqual(DC.generate(7, 3).t, DC.generate(7, 3).t);
+  assert.notDeepEqual(DC.generate(7, 3).t, DC.generate(8, 3).t);
+});
+
+test('walls block sight and open rooms do not', () => {
+  const t = new Array(W * H).fill(T.FLOOR);
+  for (let y = 0; y < H; y++) t[DC.idx(20, y)] = T.WALL;
+  const v = DC.fov(t, 15, 15, 8);
+  assert.equal(v[DC.idx(19, 15)], 1);
+  assert.equal(v[DC.idx(20, 15)], 1);
+  assert.equal(v[DC.idx(21, 15)], 0);
+});

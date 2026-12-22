@@ -1,0 +1,304 @@
+// Screens, keys, mouse, sound and saving.
+(() => {
+  const DC = globalThis.DC, { W, T, idx, cheb, cap } = DC;
+  const $ = s => document.querySelector(s);
+  const h = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
+    e.append(...kids.flat(9).filter(k => k != null && k !== false)); return e;
+  };
+  const fill = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false && k !== ''));
+  const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sundered.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sundered.' + k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } }, del(k) { try { localStorage.removeItem('sundered.' + k); } catch { /* same */ } } };
+  const icon = (n, t = '', cls = 'ic') => h('img', { src: DC.spriteURL(n, t), class: cls, alt: '' });
+  const itemIcon = it => icon(...DC.itemLook(ui.g, it));
+
+  // ---- sound: small synthesised blips ----
+  const snd = {
+    on: store.get('sound', true), ctx: null,
+    play(freq, dur, type = 'square', vol = 0.05, slide = 1, delay = 0) {
+      if (!this.on) return;
+      try {
+        this.ctx ??= new AudioContext(); if (this.ctx.state === 'suspended') this.ctx.resume();
+        const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur);
+      } catch { this.on = false; }
+    },
+    cue(cls) {
+      const f = { hit: () => this.play(190, 0.08, 'square', 0.04, 0.5), hurt: () => this.play(110, 0.16, 'sawtooth', 0.06, 0.45), kill: () => { this.play(260, 0.1, 'square', 0.04, 0.4); this.play(120, 0.2, 'triangle', 0.08, 0.4, 0.05); },
+        item: () => this.play(620, 0.09, 'triangle', 0.06, 1.5), gold: () => { this.play(980, 0.06, 'triangle', 0.05); this.play(1300, 0.09, 'triangle', 0.05, 1, 0.05); }, art: () => [523, 659, 784, 1046].forEach((n, i) => this.play(n, 0.18, 'triangle', 0.06, 1, i * 0.08)),
+        good: () => { this.play(520, 0.12, 'triangle', 0.05, 1.2); this.play(780, 0.16, 'triangle', 0.05, 1.1, 0.08); }, skill: () => this.play(700, 0.12, 'sine', 0.04, 1.3), bad: () => this.play(170, 0.3, 'sawtooth', 0.05, 0.6), warn: () => this.play(330, 0.1, 'square', 0.025, 0.8),
+        god: () => [392, 494, 587].forEach(n => this.play(n, 0.5, 'sine', 0.04)), boss: () => [98, 104, 147].forEach(n => this.play(n, 0.9, 'sawtooth', 0.035, 0.8)), depth: () => [196, 233, 294].forEach((n, i) => this.play(n, 0.4, 'triangle', 0.05, 1, i * 0.13)) }[cls];
+      if (f) f();
+    },
+  };
+
+  const ui = (DC.ui = { g: null, modal: null, auto: null, target: null, logged: 0, snd });
+  let view;
+
+  // ---- modal windows ----
+  function open(title, body, onKey, cls = '') {
+    close(); stop();
+    const el = h('div', { class: 'shade', onclick: e => e.target === el && ui.modal?.dismiss !== false && close() }, h('section', { class: 'win ' + cls, role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'x', onclick: close, 'aria-label': 'Close' }, '×')), body));
+    document.body.append(el); ui.modal = { el, onKey };
+    return ui.modal;
+  }
+  function close() { ui.modal?.el.remove(); ui.modal = null; }
+
+  // ---- title and character creation ----
+  const ADJ = ['Bran', 'Isolde', 'Mirk', 'Tamsin', 'Orrin', 'Vesper', 'Hob', 'Ysolt', 'Garrick', 'Nettle', 'Quill', 'Sable', 'Wren', 'Corvin'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  function show(id) { for (const s of ['#title', '#create', '#play']) $(s).hidden = s !== id; }
+  function title() {
+    stop(); close(); ui.g = null; show('#title');
+    const saved = store.get('save', null), scores = store.get('scores', []);
+    let info = null; try { const s = saved && JSON.parse(saved); info = s && `${s.p.name}, level ${s.p.lvl} ${DC.RACES[s.p.race].name} ${DC.BACKGROUNDS[s.p.bg].name}, floor ${s.depth}`; } catch { store.del('save'); }
+    fill($('#title'), h('div', { class: 'hero' }, icon('m_boss', '', 'bossart'), h('div', {}, h('h1', {}, 'Sundered Dawn'), h('p', { class: 'sub' }, 'Ten floors down, a dead king sits beside a stolen sunrise.'),
+      h('nav', {}, info && h('button', { class: 'big', onclick: () => resume(saved) }, 'Continue', h('small', {}, info)), h('button', { class: 'big', onclick: creation }, 'New game'), h('button', { class: 'big', onclick: help }, 'How to play')))),
+      scores.length ? h('div', { class: 'scores' }, h('h3', {}, 'Hall of the Fallen'), h('table', {}, scores.slice(0, 8).map((s, i) => h('tr', { class: s.win ? 'won' : '' }, h('td', {}, i + 1), h('td', {}, s.score), h('td', {}, `${s.name}, level ${s.lvl} ${s.who}`), h('td', {}, `${s.cause}${s.win ? '' : `, floor ${s.depth}`}`))))) : h('div'));
+  }
+  const choice = { race: store.get('race', 'human'), bg: store.get('bg', 'fighter'), name: '' };
+  function creation() {
+    stop(); close(); show('#create'); choice.name ||= pick(ADJ);
+    const r = DC.RACES[choice.race], b = DC.BACKGROUNDS[choice.bg], fmt = v => (v > 0 ? '+' + v : v);
+    const best = Object.entries(r.apt).filter(([k, v]) => k !== 'all' && v > 0).sort((a, c) => c[1] - a[1]).slice(0, 5), worst = Object.entries(r.apt).filter(([k, v]) => k !== 'all' && v < 0).sort((a, c) => a[1] - c[1]).slice(0, 4);
+    const card = (kind, k, name, pic) => h('button', { class: 'card' + (choice[kind] === k ? ' sel' : ''), 'aria-pressed': choice[kind] === k, onclick: () => { choice[kind] = k; creation(); } }, pic, h('span', {}, name));
+    const seed = $('#seed')?.value || '', gear = b.gear.map(k => DC.ITEMS[k]).filter(d => d.slot !== r.noSlot);
+    fill($('#create'), 
+      h('div', { class: 'cols' },
+        h('section', {}, h('h2', {}, 'Race'), h('div', { class: 'grid' }, Object.entries(DC.RACES).map(([k, x]) => card('race', k, x.name, icon(x.spr, '', 'pic')))),
+          h('h2', {}, 'Background'), h('div', { class: 'grid bgs' }, Object.entries(DC.BACKGROUNDS).map(([k, x]) => { const d = DC.ITEMS[{ monk: 'robe', pyromancer: 'tome', cryomancer: 'tome', necromancer: 'tome', arcanist: 'tome' }[k] || x.gear[0]]; const t = d.cat === 'tome' ? { pyromancer: 'sepia(1) hue-rotate(330deg) saturate(3)', cryomancer: 'sepia(1) hue-rotate(160deg) saturate(2.5)', necromancer: 'sepia(1) hue-rotate(230deg) saturate(2.5)', arcanist: 'sepia(1) hue-rotate(270deg) saturate(3)' }[k] : d.tint || ''; return card('bg', k, x.name, icon(d.spr, t, 'pic small')); }))),
+        h('aside', {}, icon(r.spr, '', 'portrait'), h('h2', {}, `${r.name} ${b.name}`), h('p', {}, r.blurb), h('p', { class: 'gold' }, r.perk), h('p', {}, b.blurb),
+          h('p', {}, `Str ${r.str + b.str}   Dex ${r.dex + b.dex}   Int ${r.int + b.int}`),
+          h('p', {}, h('b', {}, DC.ABILITIES[r.ability].name + ': '), DC.ABILITIES[r.ability].desc),
+          best.length > 0 && h('p', { class: 'good' }, 'Learns fast: ' + best.map(([k, v]) => `${DC.SKILLS[k]} ${fmt(v)}`).join(', ')), worst.length > 0 && h('p', { class: 'bad' }, 'Struggles: ' + worst.map(([k, v]) => `${DC.SKILLS[k]} ${fmt(v)}`).join(', ')),
+          h('p', {}, 'Starts with: ' + gear.map(d => d.name).join(', ')), b.god && h('p', { class: 'god' }, 'Follows ' + DC.GODS[b.god].name),
+          h('label', {}, 'Name ', h('input', { id: 'pname', maxlength: 18, value: choice.name, oninput: e => (choice.name = e.target.value) })), h('label', {}, 'Seed ', h('input', { id: 'seed', maxlength: 12, placeholder: 'random', value: seed, inputmode: 'numeric' })),
+          h('div', { class: 'row' }, h('button', { onclick: title }, 'Back'), h('button', { onclick: () => { choice.race = pick(Object.keys(DC.RACES)); choice.bg = pick(Object.keys(DC.BACKGROUNDS)); creation(); } }, 'Surprise me'), h('button', { class: 'go', onclick: start }, 'Descend')))));
+  }
+  function start() {
+    const s = $('#seed').value.trim(), seed = s ? (/^\d+$/.test(s) ? Number(s) % 4294967296 : DC.hashSeed(s)) : (Math.random() * 1e9) | 0;
+    store.set('race', choice.race); store.set('bg', choice.bg);
+    begin(new DC.Game({ seed, race: choice.race, bg: choice.bg, name: choice.name.trim() || 'Nameless' }));
+    if (!store.get('helped', false)) { store.set('helped', true); help(); }
+  }
+  function resume(json) { try { begin(DC.Game.load(json)); } catch (e) { console.error(e); store.del('save'); title(); } }
+  function begin(g) { stop(); close(); ui.ended = false; ui.target = null; ui.g = g; ui.logged = Math.max(0, g.log.length - 8); fill($('#log')); view.reset(); show('#play'); refresh(); }
+  function save() { const g = ui.g; if (g && !g.over) store.set('save', g.save()); }
+
+  // ---- side panel and log ----
+  const bar = (cls, v, max, label) => h('div', { class: 'bar ' + cls }, h('i', { style: `width:${Math.max(0, Math.min(100, (v / max) * 100))}%` }), h('span', {}, `${label} ${Math.max(0, v)}/${max}`));
+  function refresh() {
+    const g = ui.g; if (!g) return;
+    const p = g.p, r = DC.RACES[p.race], ab = DC.ABILITIES[r.ability], a = g.attackStats(true), foes = g.hostiles().sort((x, y) => cheb(x, p) - cheb(y, p)), spells = g.spells();
+    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', drain: 'Drained' }).filter(([k]) => p.st[k]);
+    const stat = (k, v, tip) => h('div', { title: tip }, h('b', {}, k), ' ' + v);
+    fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`))),
+      bar('hp', p.hp, g.maxHp(), 'HP'), bar('mp', p.mp, g.maxMp(), 'MP'), bar('xp', p.xp - DC.xpFor(p.lvl), DC.xpFor(p.lvl + 1) - DC.xpFor(p.lvl), 'XP'),
+      h('div', { class: 'stats' }, stat('AC', g.ac(), 'Reduces physical damage'), stat('EV', g.ev(), 'Dodges attacks'), stat('SH', Math.round(g.blockChance() * 100) + '%', 'Chance to block'), stat('Str', g.stat('str')), stat('Dex', g.stat('dex')), stat('Int', g.stat('int')), stat('Dmg', Math.round(a.base * a.mult + a.bonus), 'Maximum weapon damage'), stat('Spd', (a.delay / 100).toFixed(2), 'Turns per attack'), stat('Gold', p.gold)),
+      p.statPts > 0 && h('div', { class: 'raise' }, 'Raise by 2: ', ['str', 'dex', 'int'].map(k => h('button', { onclick: () => { g.raiseStat(k); refresh(); } }, DC.PROPS[k]))),
+      h('div', { class: 'sts' }, st.map(([k, n]) => h('span', { class: ['pois', 'conf', 'slow', 'drain'].includes(k) ? 'bad' : 'good' }, `${n} ${p.st[k]}`))));
+    fill($('#acts'), 
+      p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), title: 'Fire at the nearest enemy (f)' }, h('kbd', {}, 'f'), 'Fire bow') : null,
+      ...spells.slice(0, 9).map((k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `sp ${s.school}` + (p.mp < s.mp ? ' off' : ''), title: `${s.desc} Fail ${g.failChance(k)}%`, onclick: () => castSpell(k) }, h('kbd', {}, i + 1), s.name, h('small', {}, `${s.mp}mp`)); }),
+      h('button', { class: p.cd ? 'off' : '', title: ab.desc, onclick: () => act('a') }, h('kbd', {}, 'a'), ab.name, p.cd ? h('small', {}, p.cd) : null),
+      p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : '');
+    fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), title: describeMon(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
+    const boss = foes.find(m => g.def(m).unique); $('#boss').hidden = !boss; if (boss) fill($('#boss'), h('span', {}, g.def(boss).name), h('div', {}, h('i', { style: `width:${(boss.hp / boss.max) * 100}%` })));
+    $('#place').textContent = `${DC.themeFor(g.depth).name}, floor ${g.depth} of ${DC.MAX_DEPTH}`;
+    const log = $('#log'), fresh = g.log.slice(Math.min(ui.logged, g.log.length)), cues = new Set(fresh.map(m => m.cls));
+    for (const m of fresh) log.append(h('p', { class: 'm-' + (m.cls || 'plain') }, m.txt));
+    ui.logged = g.log.length; if (g.log.length >= 300) { g.log.splice(0, 150); ui.logged = g.log.length; }
+    while (log.childElementCount > 120) log.firstChild.remove();
+    if (fresh.length) log.scrollTop = log.scrollHeight;
+    for (const c of ['boss', 'art', 'depth', 'god', 'bad', 'good', 'kill', 'hurt', 'hit', 'gold', 'item', 'skill', 'warn']) if (cues.has(c)) { snd.cue(c); break; }
+    view.minimap(g);
+    if (g.over && !ui.ended) ending();
+  }
+  const danger = m => { const d = ui.g.def(m), r = (d.hd + (d.unique ? 3 : 0)) / (ui.g.p.lvl + 1); return r > 1.25 ? 'deadly' : r > 0.8 ? 'dangerous' : r > 0.45 ? 'fair' : 'easy'; };
+  function describeMon(m) {
+    const g = ui.g, d = g.def(m), a = g.attackStats(g.weapon().range && cheb(m, g.p) > 1), res = Object.entries(d.res || {}).map(([k, v]) => `${v < 0 ? 'weak to' : v > 1 ? 'immune to' : 'resists'} ${{ pois: 'poison', necro: 'necromancy', elec: 'lightning', cold: 'cold', fire: 'fire', holy: 'holy' }[k]}`);
+    const does = [d.ranged && 'shoots arrows', d.spells && 'casts spells', d.poison && 'poisonous', d.drain && 'drains', d.split && 'splits when killed', d.regen && 'regenerates', d.speed > 105 && 'fast', d.speed < 95 && 'slow', d.fly && 'flies'].filter(Boolean);
+    return `${cap(d.name)}. HP ${m.hp}/${m.max}, AC ${d.ac}, EV ${d.ev}. ${m.ally ? 'Serves you.' : `You hit ${Math.round(g.hitChance(a.acc, d.ev) * 100)}% of the time.`}${does.length ? ' ' + cap(does.join(', ')) + '.' : ''}${res.length ? ' ' + cap(res.join(', ')) + '.' : ''}`;
+  }
+  function describe(x, y) {
+    const g = ui.g, i = idx(x, y); if (x < 0 || y < 0 || x >= W || y >= DC.H || !g.lv.seen[i]) return 'Unexplored.';
+    const out = [], m = g.vis[i] && g.monAt(x, y);
+    if (x === g.p.x && y === g.p.y) out.push(`${g.p.name}. Still alive.`); if (m) out.push(m.hidden ? 'A treasure chest.' : describeMon(m));
+    for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.');
+    if (g.telegraphs.some(t => t.cells.some(c => c[0] === x && c[1] === y))) out.push('A grave-circle, about to erupt!');
+    const c = g.lv.clouds.find(c => c.x === x && c.y === y); if (c) out.push(c.el === 'fire' ? 'Flames.' : 'Freezing fog.');
+    const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} ${DC.GODS[g.lv.altars[i]].power}: ${DC.GODS[g.lv.altars[i]].desc}` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.'][t]);
+    return out.join(' ');
+  }
+
+  // ---- windows ----
+  const LET = 'abcdefghijklmnopqrstuvwxyz';
+  function inventory() {
+    const g = ui.g, p = g.p, order = ['weapon', 'armour', 'ring', 'potion', 'scroll', 'tome'];
+    p.inv.sort((a, b) => order.indexOf(DC.ITEMS[a.k].cat) - order.indexOf(DC.ITEMS[b.k].cat));
+    const info = h('div', { class: 'info' }, 'Click or press a letter to use an item. Right-click to drop it.');
+    const tell = it => { const c = p.equip[DC.ITEMS[it.k].slot]; fill(info, h('b', {}, cap(g.itemName(it))), ...g.itemInfo(it).map(t => h('div', {}, t)), ...(c && c !== it ? [h('div', { class: 'dim' }, `Now wearing: ${g.itemName(c)}. ${g.itemInfo(c).join('; ')}`)] : [])); };
+    const doIt = fn => { close(); fn(); after(); };
+    const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), onmouseenter: () => tell(it), onfocus: () => tell(it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
+    const use = it => doIt(() => g.use(it));
+    open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
+      h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide');
+  }
+  function spellWin() {
+    const g = ui.g, list = g.spells(), all = Object.entries(DC.SPELLS).filter(([k, s]) => !list.includes(k) && (g.p.skills[s.school] > 0 || !list.length)).slice(0, 8);
+    const row = (k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `it sp ${s.school}`, onclick: () => { close(); castSpell(k); } }, h('kbd', {}, LET[i]), h('b', {}, s.name), h('span', { class: 'grow' }, s.desc), h('small', {}, `${s.mp}mp, fail ${g.failChance(k)}%`)); };
+    open('Spells', h('div', {}, list.length ? list.map(row) : h('p', {}, 'You know no spells. Find a tome to begin a school of magic.'), all.length ? h('h3', {}, 'Not yet learned') : null, all.map(([, s]) => h('div', { class: 'it none' }, `${s.name}: ${DC.SKILLS[s.school]} ${DC.TIER_SKILL[s.tier]}. ${s.desc}`))), k => { const i = LET.indexOf(k); if (k.length === 1 && list[i]) { close(); castSpell(list[i]); } });
+  }
+  function skillWin() {
+    const g = ui.g, p = g.p;
+    const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; skillWin(); } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
+    open('Skills', h('div', {}, h('p', { class: 'dim' }, 'XP goes to the skills you use. Click to focus a skill (it trains even unused), again to switch it off.'), h('div', { class: 'two' }, Object.keys(DC.SKILLS).map(row))), null, 'wide');
+  }
+  function charWin() {
+    const g = ui.g, p = g.p, res = ['rF', 'rC', 'rP', 'rN'].map(k => `${DC.PROPS[k]} ${g.prop(k)}`), god = p.god && DC.GODS[p.god];
+    open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res.join(', ')), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
+      h('p', { class: 'god' }, god ? `${god.name}: ${god.passive} ${god.power}: ${god.desc} Piety ${Math.floor(p.piety)}.` : 'You follow no god. Altars can change that.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
+  }
+  function help() {
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a / v', 'Racial ability / invoke your god'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p', 'Pray at an altar'], ['x', 'Look around'], ['+ / - / M', 'Zoom / mute'], ['Esc', 'Menu']];
+    open('How to play', h('div', {}, h('p', {}, 'Go down ten floors, kill the Lich King, and take the Orb. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
+      h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
+  }
+  function menu() {
+    open('Menu', h('div', { class: 'menu' }, h('button', { onclick: close }, 'Resume'), h('button', { onclick: help }, 'How to play'), h('button', { onclick: () => { mute(); menu(); } }, `Sound: ${snd.on ? 'on' : 'off'}`), h('button', { onclick: () => { save(); title(); } }, 'Save and quit to title'),
+      h('button', { class: 'danger', onclick: () => open('Abandon this character?', h('div', { class: 'menu' }, h('p', {}, 'They will be lost for good.'), h('button', { onclick: menu }, 'Keep playing'), h('button', { class: 'danger', onclick: () => { close(); ui.g.over = { win: false, cause: 'gave up' }; refresh(); } }, 'Abandon'))) }, 'Abandon character')));
+  }
+  function mute() { snd.on = !snd.on; store.set('sound', snd.on); }
+  function ending() {
+    const g = ui.g, p = g.p, win = g.over.win; ui.ended = true; stop(); store.del('save');
+    const rec = { score: g.score(), name: p.name, lvl: p.lvl, who: `${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`, cause: g.over.cause, depth: g.depth, win };
+    store.set('scores', [...store.get('scores', []), rec].sort((a, b) => b.score - a.score).slice(0, 20));
+    if (win) snd.cue('art'); else [220, 185, 147, 98].forEach((n, i) => snd.play(n, 0.5, 'sawtooth', 0.05, 0.9, i * 0.22));
+    const kills = Object.entries(g.killed).sort((a, b) => b[1] - a[1]).slice(0, 10), top = Object.entries(p.skills).filter(s => s[1]).sort((a, b) => b[1] - a[1]).slice(0, 5), unk = p.inv.filter(i => i.k === 'p_heal').reduce((a, i) => a + i.n, 0);
+    setTimeout(() => {
+      if (ui.g !== g) return;
+      const m = open(win ? 'The dawn is yours' : 'You have died', h('div', { class: 'end' }, h('div', { class: 'endpic' }, win ? icon('i_orb', '', 'portrait') : icon(DC.RACES[p.race].spr, 'grayscale(1)', 'portrait')), h('p', { class: win ? 'good' : 'bad' }, `${p.name} the ${rec.who} ${win ? 'claimed the Orb of Sundered Dawn' : g.over.cause} on floor ${g.depth}, turn ${g.turn}.`), h('p', { class: 'score' }, `Score ${rec.score}`),
+        h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', {}, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `Seed ${g.seed}`),
+        h('div', { class: 'row' }, h('button', { onclick: () => { ui.ended = false; title(); } }, 'Title'), h('button', { class: 'go', onclick: () => { ui.ended = false; creation(); } }, 'Try again'))));
+      m.dismiss = false; m.el.querySelector('.x').remove();
+    }, 900);
+  }
+
+  // ---- acting ----
+  let saveT = 0;
+  function after() { refresh(); clearTimeout(saveT); saveT = setTimeout(save, 400); }
+  function stop() { clearTimeout(ui.auto); ui.auto = null; }
+  // Repeats step() until it returns false or something interrupts.
+  function run(step) {
+    stop(); const g = ui.g; g.interrupt = false; let n = 0;
+    const go = () => { ui.auto = null; if (ui.g !== g || g.over) return; const d = g.depth, more = step(n++); after(); if (more && !g.interrupt && !g.over && g.depth === d && n < 500) ui.auto = setTimeout(go, 38); };
+    go();
+  }
+  const explore = () => run(() => { const g = ui.g, r = g.explore(); if (r === 'done') g.say(g.lv.down >= 0 && g.lv.seen[g.lv.down] ? 'Nothing left to explore. Press > for the stairs.' : g.depth === DC.MAX_DEPTH ? 'Nothing left to explore but the throne.' : 'Nothing left to explore here.', 'dim'); return r === 'moved'; });
+  const walkTo = (x, y) => run(() => ui.g.travel(x, y) && !(ui.g.p.x === x && ui.g.p.y === y));
+  function goStairs(dir) {
+    const g = ui.g, s = g.lv[dir]; if (s < 0) return g.say('There is nothing below this. Only the throne.', 'dim');
+    if (idx(g.p.x, g.p.y) === s) { g.stairs(dir); view.cam = null; return; }
+    if (!g.lv.seen[s]) return g.say(`You have not found the stairs ${dir} yet.`, 'dim');
+    if (g.threats().length) return g.say('Not with enemies in view.', 'warn');
+    walkTo(s % W, (s / W) | 0); return 'auto';
+  }
+  function castSpell(k) {
+    const g = ui.g, s = DC.SPELLS[k]; if (g.over) return;
+    if (s.target === 'self') { g.cast(k); after(); return; }
+    if (g.p.mp < s.mp) { g.say(`You need ${s.mp} mana for ${s.name}.`, 'warn'); after(); return; }
+    aim(s.name, (x, y) => g.cast(k, x, y), s.rad);
+  }
+  // Targeting: arrows or mouse to move, Tab for the next enemy, Enter or click to confirm.
+  function aim(label, fn, rad = 0, look = false) {
+    stop(); const g = ui.g, foes = g.hostiles().sort((a, b) => cheb(a, g.p) - cheb(b, g.p)), f = foes[0] || g.p;
+    ui.target = { label, fn, rad, look, foes, i: 0 }; view.cursor = {}; setCursor(f.x, f.y);
+  }
+  function setCursor(x, y) {
+    const g = ui.g, t = ui.target; x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(DC.H - 1, y));
+    view.cursor = { x, y, rad: t.rad, path: t.look ? null : DC.line(g.lv.t, g.p.x, g.p.y, x, y) };
+    $('#tip').textContent = (t.look ? 'Look: ' : `${t.label}: choose a target (Enter or click, Tab for next, Esc to cancel). `) + describe(x, y);
+  }
+  function endAim(fire) { const t = ui.target, c = view.cursor; ui.target = null; view.cursor = null; $('#tip').textContent = ''; if (fire && !t.look) { t.fn(c.x, c.y); after(); } }
+
+  const MOVES = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
+  const PAD = { Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1] };
+  function act(key) {
+    const g = ui.g; if (!g || g.over) return; stop();
+    if (MOVES[key]) { g.move(...MOVES[key]); return after(); }
+    if (/^[1-9]$/.test(key) && key !== '5' || (key === '5' && g.spells()[4])) { const s = g.spells()[key - 1]; if (s) castSpell(s); return; }
+    switch (key) {
+      case 'o': return explore();
+      case 'Tab': g.autofight(); break;
+      case 'f': {
+        const m = g.nearest(), q = g.p.quick; if (!m) { g.say('No enemies in view.', 'dim'); break; }
+        if (g.weapon().range) g.fire(m.x, m.y); else if (q && g.spells().includes(q)) g.cast(q, m.x, m.y); else g.say('You have no bow and no attack spell ready.', 'dim'); break;
+      }
+      case 'z': return spellWin();
+      case 'a': { const a = DC.ABILITIES[DC.RACES[g.p.race].ability]; if (a.target && !g.p.cd) return aim(a.name, (x, y) => g.ability(x, y)); g.ability(); break; }
+      case 'v': g.invoke(); break;
+      case 'p': g.pray(); break;
+      case 'r': case '5': g.rest(); break;
+      case 's': case '.': g.wait(); break;
+      case 'g': case ',': { const n = g.lv.items.length; g.pickup(true); if (g.lv.items.length < n) { if (!g.over) g.spend(100); } else g.say('There is nothing to pick up here.', 'dim'); break; }
+      case 'c': g.closeDoor(); break;
+      case '>': if (goStairs('down') === 'auto') return; break;
+      case '<': if (goStairs('up') === 'auto') return; break;
+      case 'i': return inventory();
+      case 'm': return skillWin();
+      case 'C': case '@': return charWin();
+      case 'x': return aim('', null, 0, true);
+      case '?': return help();
+      case 'M': mute(); g.say(`Sound ${snd.on ? 'on' : 'off'}.`, 'dim'); break;
+      case '+': case '=': view.zoom = Math.min(96, view.size() + 16); break;
+      case '-': view.zoom = Math.max(32, view.size() - 16); break;
+      case 'Escape': return menu();
+      default: return;
+    }
+    after();
+  }
+  function onKey(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (ui.modal) { if (e.key === 'Escape' && ui.modal.dismiss !== false) { e.preventDefault(); close(); } else if (ui.modal.onKey && e.key !== 'Tab') ui.modal.onKey(e.key); return; }
+    if (!ui.g || $('#play').hidden) return;
+    const mv = e.code.startsWith('Numpad') ? PAD[e.code] : MOVES[e.key];
+    if (ui.target) {
+      e.preventDefault(); const c = view.cursor, t = ui.target;
+      if (mv) setCursor(c.x + mv[0], c.y + mv[1]); else if (e.key === 'Escape' || (t.look && e.key === 'x')) endAim(false); else if (e.key === 'Enter' || e.key === 'f' || e.key === ' ') endAim(true);
+      else if (e.key === 'Tab' && t.foes.length) { t.i = (t.i + 1) % t.foes.length; setCursor(t.foes[t.i].x, t.foes[t.i].y); }
+      return;
+    }
+    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === ' ' || e.key === "'") e.preventDefault();
+    if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+    if (ui.auto) { stop(); if (!mv) return; }
+    if (e.code.startsWith('Numpad') && mv) { ui.g.over || (ui.g.move(...mv), after()); return; }
+    act(e.code === 'Numpad5' ? 'r' : e.key);
+  }
+  function click(e) {
+    const g = ui.g; if (!g || g.over || ui.modal) return; const [x, y] = view.toTile(e.clientX, e.clientY);
+    if (ui.target) { setCursor(x, y); return endAim(true); }
+    if (ui.auto) return stop();
+    const m = g.vis[idx(x, y)] && g.monAt(x, y), d = cheb(g.p, { x, y });
+    if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1) g.fire(x, y); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
+    if (d === 0) { if (idx(x, y) === g.lv.down) goStairs('down'); else if (idx(x, y) === g.lv.up && g.depth > 1) goStairs('up'); else g.wait(); return after(); }
+    if (d === 1) { g.move(x - g.p.x, y - g.p.y); return after(); }
+    if (g.threats().length) { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); return after(); }
+    walkTo(x, y);
+  }
+
+  async function boot() {
+    view = ui.view = new DC.View($('#map'), $('#mini'));
+    try { await DC.loadSprites(); } catch (e) { $('#title').textContent = `Could not load the art (${e.message}). Run "npm run sprites" and reload.`; return; }
+    addEventListener('keydown', onKey); addEventListener('pagehide', save);
+    $('#map').addEventListener('click', click);
+    $('#map').addEventListener('mousemove', e => { if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); if (ui.target) return setCursor(x, y); if (view.hover?.x === x && view.hover?.y === y) return; view.hover = { x, y }; $('#tip').textContent = describe(x, y); });
+    $('#map').addEventListener('mouseleave', () => { view.hover = null; if (!ui.target) $('#tip').textContent = ''; });
+    $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (ui.target) return endAim(false); if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); open('You see', h('p', {}, describe(x, y))); });
+    $('#mini').addEventListener('click', e => { const g = ui.g, r = e.target.getBoundingClientRect(); if (g && !g.over && !g.threats().length) walkTo(Math.floor(((e.clientX - r.left) / r.width) * W), Math.floor(((e.clientY - r.top) / r.height) * DC.H)); });
+    for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => { if (!ui.target) act(b.dataset.key); });
+    const loop = now => { if (ui.g && !$('#play').hidden) view.draw(ui.g, now); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop); title();
+  }
+  ui.begin = begin; ui.act = act; ui.refresh = refresh; boot();
+})();
