@@ -1,5 +1,5 @@
 // A competent but unimaginative player, for balance runs and for shaking out crashes.
-// Usage: node tools/bot.mjs [games per combo]
+// Usage: node tools/bot.mjs [games per combo] [--check] [--new, for the two newest backgrounds]
 import './load.mjs';
 const DC = globalThis.DC, { cheb, idx } = DC;
 if (process.env.TUNE) DC.TUNE = JSON.parse(process.env.TUNE); // e.g. TUNE='{"hp":0.06}'
@@ -9,9 +9,10 @@ const value = (g, it) => {
   if (d.slot === 'weapon') {
     const s = p.skills[d.skill], caster = p.skills.spellcasting >= 3;
     if (caster && d.skill !== 'staves' && d.skill !== 'short') return -1;
-    return (d.dmg * (1 + s * 0.055) + it.plus) / (Math.max(d.delay * 0.55, d.delay - s * 2.5) / 100) * (it.brand ? 1.3 : 1) * (s < Math.max(p.skills.long, p.skills.axes, p.skills.maces, p.skills.short, p.skills.bows, p.skills.unarmed) - 2 ? 0.5 : 1) + (caster ? (d.props?.power || 0) : 0) + props;
+    return (d.dmg * (1 + s * 0.055) + it.plus) / (Math.max(d.delay * 0.55, d.delay - s * 2.5) / 100) * (it.brand ? 1.3 : 1) * (s < Math.max(p.skills.long, p.skills.axes, p.skills.maces, p.skills.short, p.skills.bows, p.skills.polearms, p.skills.throwing, p.skills.unarmed) - 2 ? 0.5 : 1) + (caster ? (d.props?.power || 0) : 0) + props;
   }
   if (d.slot === 'ring') return props;
+  if (d.slot === 'amulet') return 3 + props;
   const heavy = p.skills.spellcasting >= 3 || p.skills.dodging > p.skills.armour + 1;
   return d.ac + it.plus + props - (d.enc || 0) * (heavy ? 2.5 : 0.4);
 };
@@ -51,7 +52,7 @@ function avoidHorror(g) {
 }
 export function botTurn(g) {
   const p = g.p, hp = p.hp / g.maxHp(), foes = g.threats(), awake = foes.filter(m => m.state !== 'sleep'), inv = k => p.inv.find(i => i.k === k);
-  while (p.statPts) g.raiseStat(p.skills.spellcasting >= 3 ? 'int' : ['short', 'bows'].includes(g.weapon().skill) ? 'dex' : 'str');
+  while (p.statPts) g.raiseStat(p.skills.spellcasting >= 3 ? 'int' : ['short', 'bows', 'throwing'].includes(g.weapon().skill) ? 'dex' : 'str');
   const doom = g.telegraphs.find(t => t.cells.some(([a, b]) => a === p.x && b === p.y));
   if (doom) {
     const o = DC.DIRS.map(([a, b]) => [a, b, cheb({ x: p.x + a, y: p.y + b }, doom)]).filter(([a, b]) => DC.walkable(g.tile(p.x + a, p.y + b)) && !g.monAt(p.x + a, p.y + b)).sort((a, b) => b[2] - a[2])[0];
@@ -79,6 +80,8 @@ export function botTurn(g) {
   if (foes.length) {
     const m = g.nearest(), known = g.spells().filter(k => g.failChance(k) < 25 && DC.SPELLS[k].mp <= p.mp);
     if (known.includes('raise') && g.raisable().length && awake.length && p.mp > 5) { if (g.cast('raise')) return; }
+    const allies = g.lv.mons.filter(m => m.ally).length, call = awake.length && known.filter(k => DC.SPELLS[k].call && allies + DC.SPELLS[k].call.n <= 6).pop(); if (call && allies < 4 && g.cast(call)) return;
+    if (awake.length) for (const [k, st, n] of [['lichdom', 'lichdom', 1], ['tempest', 'tempest', 2], ['static', 'static', 1], ['abszero', '-', 3]]) if (known.includes(k) && !p.st[st] && awake.length >= n && (k !== 'lichdom' || hp < 0.5) && g.cast(k)) return;
     const at = known.filter(k => DC.SPELLS[k].target !== 'self' && !(DC.SPELLS[k].target === 'ball' && cheb(m, p) <= DC.SPELLS[k].rad)).sort((a, b) => DC.SPELLS[b].tier - DC.SPELLS[a].tier);
     if (at.length && p.skills.spellcasting >= 2) { const big = awake.length > 1 || g.def(m).hd > 5; if (g.cast(big ? at[0] : at[at.length - 1], m.x, m.y)) return; }
     if (g.autofight()) return;
@@ -123,11 +126,12 @@ export function play(opts, maxSteps = 14000) {
 
 // The original ten backgrounds, fixed so that later content does not change the comparison.
 const CORE_BG = ['fighter', 'reaver', 'acolyte', 'rogue', 'ranger', 'monk', 'pyromancer', 'cryomancer', 'necromancer', 'arcanist'];
+const NEW_BG = ['stormcaller', 'summoner'];
 const CORE_RACE = ['human', 'dwarf', 'elf', 'minotaur', 'mycon', 'ratkin', 'revenant', 'drakeling'];
 
-export function coreJobs(n = 3) {
+export function coreJobs(n = 3, list = CORE_BG) {
   const jobs = []; let tot = 0;
-  for (const race of CORE_RACE) for (const bg of CORE_BG) for (let s = 0; s < n; s++) jobs.push({ race, bg, seed: 1000 + s * 77 + tot++ });
+  for (const race of CORE_RACE) for (const bg of list) for (let s = 0; s < n; s++) jobs.push({ race, bg, seed: 1000 + s * 77 + tot++ });
   return jobs;
 }
 function runJob(job) {
@@ -160,7 +164,7 @@ const { isMainThread, parentPort, workerData } = await import('node:worker_threa
 if (!isMainThread && workerData === 'bot') parentPort.on('message', ([i, job]) => { try { parentPort.postMessage([i, runJob(job)]); } catch (e) { e.message += ` in ${JSON.stringify(job)}`; throw e; } });
 else if (process.argv[1]?.endsWith('bot.mjs')) {
   const check = process.argv.includes('--check'), n = +process.argv.slice(2).find(a => /^\d+$/.test(a)) || 3;
-  const rs = await playAll(coreJobs(n)); report(rs);
+  const fresh = process.argv.includes('--new'), rs = await playAll(coreJobs(n, fresh ? NEW_BG : CORE_BG)); report(rs);
   const pct = f => (100 * rs.filter(f).length) / rs.length, deep = pct(r => r.deepest >= 10), lich = pct(r => r.lich);
   console.log(`reached floor 10: ${deep.toFixed(1)}% (goal 40-55)   killed Vorthas: ${lich.toFixed(1)}% (goal 3-10)`);
   if (check && (deep < 40 || deep > 55 || lich < 3 || lich > 10 || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }

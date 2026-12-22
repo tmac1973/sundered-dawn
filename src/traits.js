@@ -66,7 +66,7 @@
     // Calls others of a kind when it first fights, and again later.
     callkin: { onTurn(g, m, prm, foe) { if (!foe || !g.sees(m) || !ready(g, m, 'call', prm.every || 18)) return false; return g.summon(m, prm.k, prm.n || 2, prm.max || 5, prm.say || `${name(g, m)} calls for help!`, prm.ttl || 60); } },
     // Answers a missed melee attack with one of its own.
-    riposte: { onMissed(g, m, prm) { if (m.state === 'sleep' || m.st.stun || !g.rng.chance(prm.p ?? 0.6)) return; g.say(`${name(g, m)} turns your blade and strikes back!`, 'warn'); g.monHit(m, g.def(m), g.p); } },
+    riposte: { onMissed(g, m, prm) { if (cheb(m, g.p) > 1 || m.state === 'sleep' || m.st.stun || !g.rng.chance(prm.p ?? 0.6)) return; g.say(`${name(g, m)} turns your blade and strikes back!`, 'warn'); g.monHit(m, g.def(m), g.p); } },
     // Raises corpses in view.
     raise: {
       onTurn(g, m, prm, foe) {

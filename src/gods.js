@@ -91,7 +91,7 @@
       like: 'Kills from 4 or more tiles away give double piety.', dislike: 'Melee kills give no piety.',
       small(g) {
         if (!g.weapon().range) { g.say('Isfara waits for you to take up a bow.', 'dim'); return false; }
-        const foes = g.hostiles(); if (!foes.length) { g.say('There is nothing to shoot at.', 'dim'); return false; }
+        const foes = g.hostiles().filter(m => g.inRange(m)); if (!foes.length) { g.say('There is nothing to shoot at.', 'dim'); return false; }
         for (const m of foes) if (m.hp > 0) g.shoot(m.x, m.y);
       },
       large(g) { if (!g.weapon().range) { g.say('Isfara waits for you to take up a bow.', 'dim'); return false; } hour(g, 'perfect', 10); },

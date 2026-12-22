@@ -180,7 +180,7 @@
   function itemLook(g, it) {
     const d = DC.ITEMS[it.k];
     if (d.cat === 'potion') return ['i_potion', `hue-rotate(${g.looks[it.k][1]}deg)`];
-    if (it.k === 'tome') return ['i_scroll', { fire: 'sepia(1) hue-rotate(330deg) saturate(3)', ice: 'sepia(1) hue-rotate(160deg) saturate(2.5)', necro: 'sepia(1) hue-rotate(230deg) saturate(2.5)', arcane: 'sepia(1) hue-rotate(270deg) saturate(3)' }[it.school]];
+    if (it.k === 'tome') return ['i_scroll', { fire: 'sepia(1) hue-rotate(330deg) saturate(3)', ice: 'sepia(1) hue-rotate(160deg) saturate(2.5)', necro: 'sepia(1) hue-rotate(230deg) saturate(2.5)', arcane: 'sepia(1) hue-rotate(270deg) saturate(3)', storm: 'sepia(1) hue-rotate(10deg) saturate(4) brightness(1.2)', summon: 'sepia(1) hue-rotate(80deg) saturate(2)' }[it.school]];
     if (d.cat === 'scroll') return ['i_scroll', ''];
     return [d.spr, it.hue ? `hue-rotate(${it.hue}deg)` : d.tint || ''];
   }

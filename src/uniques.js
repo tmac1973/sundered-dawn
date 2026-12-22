@@ -2,7 +2,7 @@
 (() => {
   const DC = globalThis.DC, M = DC.MONSTERS;
   // Stats come from the danger of the floor (statsFor), unless an entry gives its own.
-  const ROLES = { swarm: { hp: 0.4, dmg: 0.6 }, fast: { hp: 0.7, dmg: 0.8, speed: 130, ev: 3 }, brute: { hp: 1.5, dmg: 1.3, ev: -4, speed: 90 }, caster: { hp: 0.7, dmg: 0.5 }, guard: { ac: 5, speed: 90 } };
+  const ROLES = { swarmfast: { hp: 0.6, dmg: 0.8, speed: 130, ev: 3 }, swarm: { hp: 0.4, dmg: 0.6 }, fast: { hp: 0.7, dmg: 0.8, speed: 130, ev: 3 }, brute: { hp: 1.5, dmg: 1.3, ev: -4, speed: 90 }, caster: { hp: 0.7, dmg: 0.5 }, guard: { ac: 5, speed: 90 } };
   DC.statsFor = (rank, D, role) => {
     const r = ROLES[role] || {}, hd = rank === 'fair' ? D + 2 : rank === 'lethal' ? D + 4 : rank === 'guardian' ? D + 3 : D;
     const [hp, ac, dmg] = rank === 'fair' ? [7.5 * hd, 3 + hd / 2, 4 + 1.6 * hd] : rank === 'lethal' ? [9 * hd, 4 + hd / 2, 6 + 1.8 * hd] : rank === 'guardian' ? [200 * (1 + 0.08 * (D - 14)), 12, 22 * (1 + 0.06 * (D - 14))] : [6.5 * D, 4 + D / 2, 10 + D];
@@ -12,7 +12,7 @@
   // The numbers of a monster whose strength follows the floor it was placed on.
   // ahd: the hit dice of a summoned ally, which follow its summoner instead.
   DC.defAt = (k, D, ahd) => {
-    if (ahd) return (cache[`${k}+${ahd}`] ??= (() => { const r = ROLES[M[k].role] || {}; return { ...M[k], hd: ahd, hp: Math.round(7 * ahd * (r.hp || 1)), ac: 2 + (ahd >> 1), ev: 9 + (ahd >> 2) + (r.ev || 0), dmg: Math.round((6 + 2 * ahd) * (r.dmg || 1)), speed: r.speed || 100 }; })());
+    if (ahd) return (cache[`${k}+${ahd}`] ??= (() => { const r = ROLES[M[k].role] || {}; return { ...M[k], hd: ahd, hp: Math.round(6 * ahd * (r.hp || 1)), ac: 2 + (ahd >> 1), ev: 9 + (ahd >> 2) + (r.ev || 0), dmg: Math.round((4 + 1.6 * ahd) * (r.dmg || 1)), speed: r.speed || 100 }; })());
     const d = M[k]; return !d.rank || !D ? d : (cache[`${k}|${D}`] ??= { ...d, ...DC.statsFor(d.rank, D, d.role), ...d.own });
   };
   // rank: normal, fair, lethal or guardian. own: numbers that replace the table.
@@ -52,6 +52,9 @@
   const ally = (k, name, spr, role, extra) => (M[k] = { name, spr, role, hd: 3, hp: 20, ac: 3, ev: 10, dmg: 10, speed: 100, depth: [0, 0], freq: 0, ...extra });
   ally('warden', 'warden beast', 'm_warden', 'guard', { scale: 1.25 });
   ally('warbear', 'warbear', 'm_warbear', null, { scale: 1.15 });
+  ally('whelp', 'whelp', 'm_whelp', null, { scale: 0.85 });
+  ally('blade', 'spectral blade', 'm_blade', 'swarmfast', { fly: true });
+  ally('avatar', 'avatar', 'm_avatar', 'brute', { scale: 1.4 });
   ally('wolf', 'pack wolf', 'm_wolf', 'fast');
 
   // Chooses who is in this run and where. Depends only on the seed.

@@ -92,7 +92,7 @@
   function refresh() {
     const g = ui.g; if (!g) return;
     const p = g.p, r = DC.RACES[p.race], ab = DC.ABILITIES[r.ability], a = g.attackStats(true), foes = g.hostiles().sort((x, y) => cheb(x, p) - cheb(y, p)), spells = g.spells();
-    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', root: 'Stuck', drain: 'Drained', redhour: 'Red Hour', daybreak: 'Daybreak', vanish: 'Unseen', marked: 'Marked Hour', bulwark: 'Bulwark', thorns: 'Earth Stands', perfect: 'Perfect Hour', reshape: DC.MUTATIONS[p.shape]?.name || 'Reshaped' }).filter(([k]) => p.st[k]);
+    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', root: 'Stuck', drain: 'Drained', redhour: 'Red Hour', daybreak: 'Daybreak', vanish: 'Unseen', marked: 'Marked Hour', bulwark: 'Bulwark', thorns: 'Earth Stands', perfect: 'Perfect Hour', lichdom: 'Lichdom', static: 'Static', tempest: 'Tempest', reshape: DC.MUTATIONS[p.shape]?.name || 'Reshaped' }).filter(([k]) => p.st[k]);
     const stat = (k, v, tip) => h('div', { title: tip }, h('b', {}, k), ' ' + v);
     fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`))),
       bar('hp', p.hp, g.maxHp(), 'HP'), bar('mp', p.mp, g.maxMp(), 'MP'), bar('xp', p.xp - DC.xpFor(p.lvl), DC.xpFor(p.lvl + 1) - DC.xpFor(p.lvl), 'XP'),
@@ -100,7 +100,7 @@
       p.statPts > 0 && h('div', { class: 'raise' }, 'Raise by 2: ', ['str', 'dex', 'int'].map(k => h('button', { onclick: () => { g.raiseStat(k); refresh(); } }, DC.PROPS[k]))),
       h('div', { class: 'sts' }, st.map(([k, n]) => h('span', { class: ['pois', 'conf', 'slow', 'root', 'drain'].includes(k) ? 'bad' : 'good' }, `${n} ${p.st[k]}`))));
     fill($('#acts'), 
-      p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), title: 'Fire at the nearest enemy (f)' }, h('kbd', {}, 'f'), 'Fire bow') : null,
+      p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), title: 'Fire at the nearest enemy (f)' }, h('kbd', {}, 'f'), a.w.skill === 'throwing' ? 'Throw' : 'Fire bow') : null,
       ...spells.slice(0, 9).map((k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `sp ${s.school}` + (p.mp < s.mp ? ' off' : ''), title: `${s.desc} Fail ${g.failChance(k)}%`, onclick: () => castSpell(k) }, h('kbd', {}, i + 1), s.name, h('small', {}, `${s.mp}mp`)); }),
       h('button', { class: p.cd ? 'off' : '', title: ab.desc, onclick: () => act('a') }, h('kbd', {}, 'a'), ab.name, p.cd ? h('small', {}, p.cd) : null),
       p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : null,
@@ -130,7 +130,7 @@
     if (x === g.p.x && y === g.p.y) out.push(`${g.p.name}. Still alive.`); if (m) out.push(m.hidden ? 'A treasure chest.' : describeMon(m));
     for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.');
     const tele = g.telegraphs.find(t => t.cells.some(c => c[0] === x && c[1] === y)); if (tele) out.push(tele.what || 'A grave-circle, about to erupt!');
-    const c = g.lv.clouds.find(c => c.x === x && c.y === y); if (c) out.push(c.el === 'fire' ? 'Flames.' : 'Freezing fog.');
+    const c = g.lv.clouds.find(c => c.x === x && c.y === y); if (c) out.push({ fire: 'Flames.', elec: 'A storm cloud.' }[c.el] || 'Freezing fog.');
     const t = g.lv.t[i]; if (!out.length || t > T.OPEN) out.push(t === T.ALTAR ? `Altar of ${DC.GODS[g.lv.altars[i]].name}. ${DC.GODS[g.lv.altars[i]].passive} Stand on it to read more.` : ['Wall.', 'Floor.', 'A door.', 'An open door.', 'Deep water.', 'Shallow water, slow going.', 'Lava.', 'Stairs down.', 'Stairs up.', '', 'A treasure chest.', 'A pillar.'][t]);
     return out.join(' ');
   }
@@ -138,14 +138,14 @@
   // ---- windows ----
   const LET = 'abcdefghijklmnopqrstuvwxyz';
   function inventory() {
-    const g = ui.g, p = g.p, order = ['weapon', 'armour', 'ring', 'potion', 'scroll', 'tome'];
+    const g = ui.g, p = g.p, order = ['weapon', 'armour', 'ring', 'amulet', 'potion', 'scroll', 'tome'];
     p.inv.sort((a, b) => order.indexOf(DC.ITEMS[a.k].cat) - order.indexOf(DC.ITEMS[b.k].cat));
     const info = h('div', { class: 'info' }, 'Click or press a letter to use an item. Right-click to drop it.');
     const tell = it => { const c = p.equip[DC.ITEMS[it.k].slot]; fill(info, h('b', {}, cap(g.itemName(it))), ...g.itemInfo(it).map(t => h('div', {}, t)), ...(c && c !== it ? [h('div', { class: 'dim' }, `Now wearing: ${g.itemName(c)}. ${g.itemInfo(c).join('; ')}`)] : [])); };
     const doIt = fn => { close(); fn(); after(); };
     const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), onmouseenter: () => tell(it), onfocus: () => tell(it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
     const use = it => doIt(() => g.use(it));
-    open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
+    open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring', 'amulet'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
       h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide');
   }
   function spellWin() {
@@ -176,7 +176,7 @@
       h('div', { class: 'row' }, h('button', { class: 'go', disabled: !can, onclick: yes }, h('kbd', {}, 'y'), mine ? (p.piety >= 100 ? 'Piety is full' : p.gold < 40 ? 'Offering needs 40 gold' : 'Offer 40 gold (+15 piety)') : old ? 'Switch to this god' : 'Worship'), h('button', { onclick: close }, h('kbd', {}, 'n'), mine ? 'Leave' : 'Walk away')))), key => { if (key === 'y') yes(); else if (key === 'n') close(); });
   }
   function help() {
-    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Fire your bow, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['f', 'Shoot, throw, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
     open('How to play', h('div', {}, h('p', {}, 'Go down ten floors, kill the Lich King, and take the Orb. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
       h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
   }
@@ -249,7 +249,7 @@
       case 'Tab': g.autofight(); break;
       case 'f': {
         const m = g.nearest(), q = g.p.quick; if (!m) { g.say('No enemies in view.', 'dim'); break; }
-        if (g.weapon().range) g.fire(m.x, m.y); else if (q && g.spells().includes(q)) g.cast(q, m.x, m.y); else g.say('You have no bow and no attack spell ready.', 'dim'); break;
+        if (g.weapon().range) g.fire(m.x, m.y); else if (g.weapon().skill === 'polearms' && g.canReach(m)) g.melee(m); else if (q && g.spells().includes(q)) g.cast(q, m.x, m.y); else g.say('You have nothing to shoot or throw, and no attack spell ready.', 'dim'); break;
       }
       case 'z': return spellWin();
       case 'a': { const a = DC.ABILITIES[DC.RACES[g.p.race].ability]; if (a.target && !g.p.cd) return aim(a.name, (x, y) => g.ability(x, y)); g.ability(); break; }
@@ -297,7 +297,7 @@
     if (ui.target) { setCursor(x, y); return endAim(true); }
     if (ui.auto) return stop();
     const m = g.vis[idx(x, y)] && lookAt(x, y), d = cheb(g.p, { x, y });
-    if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1) g.fire(x, y); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
+    if (m && !m.ally && !m.hidden) { if (g.weapon().range && d > 1 && g.inRange(m)) g.fire(x, y); else if (d === 2 && g.canReach(m)) g.melee(m); else if (d === 1) g.move(x - g.p.x, y - g.p.y); else { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); } return after(); }
     if (d === 0) { if (g.tile(x, y) === T.ALTAR) return altarWin(); const e = g.exitHere(); if (e?.to) goStairs(e.dir); else g.wait(); return after(); }
     if (d === 1) { g.move(x - g.p.x, y - g.p.y); return after(); }
     if (g.threats().length) { const s = g.stepBy(g.p, g.flood(x, y), 1); if (s) g.move(s[0] - g.p.x, s[1] - g.p.y); return after(); }

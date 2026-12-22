@@ -6,7 +6,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   const cap = s => s[0].toUpperCase() + s.slice(1);
-  const VIEW = 8, BAG = 26, ALLIES = 6;
+  const VIEW = 8, BAG = 26, ALLIES = 6, JEWEL = ['ring', 'amulet'];
   const EL_COLOR = { fire: '#ff8a2a', cold: '#9fe4ff', necro: '#a86bff', arcane: '#ff9cf0', elec: '#fff27a', holy: '#fff3b0', pois: '#8fe05a', phys: '#ffffff' };
   const xpFor = lvl => Math.round(14 * (lvl - 1) ** 2.3); // total XP needed to be this level
   // Deeper monsters outgrow their base numbers. These two lines are the difficulty dial; tools/bot.mjs measures it.
@@ -56,6 +56,11 @@
       if (o.v !== SAVE_VERSION) throw new OldSave(`Save version ${o.v}`);
       const g = Object.create(Game.prototype);
       Object.assign(g, o); g.rng = new Rng(0); g.rng.s = o.rs; delete g.rs;
+      // Skills that are newer than the save. Chain Lightning moved to Storm, so whoever knew it gets half their skill there.
+      const p = g.p, knew = p.skills.storm == null && p.skills.arcane >= DC.TIER_SKILL[2];
+      for (const k of Object.keys(DC.SKILLS)) if (p.skills[k] == null) { p.skills[k] = 0; p.sxp[k] = 0; p.use[k] = 0; }
+      if (knew) p.skills.storm = p.skills.arcane >> 1;
+      if (!g.spells().includes(p.quick)) p.quick = g.spells()[0] || null;
       g.transient(); g.look();
       return g;
     }
@@ -88,6 +93,7 @@
       if (p.st?.reshape) v += 2 * (DC.MUTATIONS[p.shape].good?.[k] || 0);
       return v;
     }
+    amulet(k) { return this.p.equip.amulet?.am === k; }
     // How strongly a mutation works: 0 no, 1 yes, 2 from Reshape.
     mut(flag) { const p = this.p; return p.st.reshape && DC.MUTATIONS[p.shape].flag === flag ? 2 : (p.muts || []).some(m => DC.MUTATIONS[m].flag === flag) ? 1 : 0; }
     sight() { return VIEW + (this.p.god === 'isfara' ? 2 : 0); }
@@ -119,16 +125,17 @@
       return { name: 'fists', skill: 'unarmed', dmg: 5 + s * 1.05 + 4 * this.mut('claws') + (this.p.race === 'drakeling' ? 2 : 0), delay: 95 - s * 2.5, hit: 3, plus: 0 };
     }
     attackStats(ranged = false) {
-      const p = this.p, w = this.weapon(), sk = p.skills[w.skill], finesse = w.skill === 'short' || w.skill === 'bows';
-      const bash = w.range && !ranged;
+      const p = this.p, w = this.weapon(), sk = p.skills[w.skill], finesse = ['short', 'bows', 'throwing'].includes(w.skill);
+      const bash = w.skill === 'bows' && !ranged, archer = ranged && this.amulet('the archer');
       const st = finesse ? Math.max(this.stat('dex'), this.stat('str')) : this.stat('str');
       let mult = (1 + sk * 0.055 + p.skills.fighting * 0.03) * (1 + (st - 10) * 0.025);
       if (p.st.might) mult *= 1.5;
       if (p.st.drain) mult *= 0.8;
+      if (archer) mult *= 1.2;
       if (p.god === 'kharos') mult *= 1 + p.piety / 500;
       return {
         w, mult, base: bash ? 5 : w.dmg, bonus: w.plus + this.prop('slay'),
-        acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0) + (ranged && p.god === 'isfara' ? p.piety * 0.06 : 0),
+        acc: 9 + (this.stat('dex') - 10) * 0.25 + sk * 0.8 + p.skills.fighting * 0.4 + w.hit + w.plus + this.prop('slay') - (p.st.drain ? 3 : 0) + (ranged && p.god === 'isfara' ? p.piety * 0.06 : 0) + (archer ? 3 : 0),
         delay: Math.round(Math.max(w.skill === 'unarmed' ? 45 : w.delay * 0.55, w.delay - (w.skill === 'unarmed' ? 0 : sk * 2.5))),
       };
     }
@@ -139,17 +146,18 @@
     }
     failChance(k) {
       const s = DC.SPELLS[k], p = this.p, sh = p.equip.shield ? 3 + (DC.ITEMS[p.equip.shield.k].enc || 0) * 3 : 0;
-      return clamp(Math.round([8, 24, 42, 62][s.tier] + this.enc() * 9 + sh - p.skills[s.school] * 3.2 - p.skills.spellcasting * 1.8 - (this.stat('int') - 10) * 1.6), 0, 95);
+      return clamp(Math.round([8, 24, 42, 62, 84][s.tier] + this.enc() * 9 + sh - p.skills[s.school] * 3.2 - p.skills.spellcasting * 1.8 - (this.stat('int') - 10) * 1.6), 0, 95);
     }
 
     // ---- items ----
     makeItem(k, n = 1) { const d = DC.ITEMS[k], it = { k, id: this.nextId++ }; if (d.slot) it.plus = 0; else it.n = n; return it; }
     // `R` is the level's own rng while it is being stocked, so a seed always holds the same treasure.
     randomGear(R, depth, quality = 0) {
-      const keys = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].slot && DC.ITEMS[k].tier <= depth + 1 + quality);
-      const k = R.weighted(keys, x => { const d = DC.ITEMS[x]; return (d.slot === 'ring' ? 16 : 10) / (1 + Math.max(0, depth - d.tier) * 0.45); });
+      const keys = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].slot && DC.ITEMS[k].tier <= depth + 1 + quality && (DC.ITEMS[k].min || 0) <= depth);
+      const k = R.weighted(keys, x => { const d = DC.ITEMS[x]; return (d.slot === 'ring' ? (depth >= 4 ? 11.2 : 16) : d.slot === 'amulet' ? 4.8 : 10) / (1 + Math.max(0, depth - d.tier) * 0.45); });
       const it = this.makeItem(k), d = DC.ITEMS[k];
       if (d.slot === 'ring') { const [n, props, hue] = R.pick(DC.RINGS); Object.assign(it, { ego: 'of ' + n, props: { ...props }, hue }); }
+      else if (d.slot === 'amulet') { const n = R.pick(Object.keys(DC.AMULETS)), a = DC.AMULETS[n]; Object.assign(it, { am: n, ego: 'of ' + n, props: { ...a.props }, hue: a.hue }); }
       else {
         it.plus = Math.max(0, R.int(-1, 1 + Math.floor(depth / 3)) + quality);
         if (R.chance(0.12 + depth * 0.03 + quality * 0.2)) {
@@ -161,9 +169,9 @@
       return it;
     }
     artify(it, R, depth) {
-      const slot = DC.ITEMS[it.k].slot, kind = slot === 'weapon' || slot === 'ring' ? slot : 'armour';
+      const slot = DC.ITEMS[it.k].slot, kind = slot === 'weapon' ? slot : JEWEL.includes(slot) ? 'ring' : 'armour';
       it.art = R.pick(DC.ARTNAMES.pre) + R.pick(DC.ARTNAMES.post[kind]);
-      if (slot !== 'ring') it.plus = R.int(2, 3 + Math.floor(depth / 2));
+      if (!JEWEL.includes(slot)) it.plus = R.int(2, 3 + Math.floor(depth / 2));
       if (slot === 'weapon') it.brand ||= R.pick(Object.keys(DC.BRANDS));
       it.props = { ...it.props };
       for (let i = 0; i < R.int(2, 3); i++) {
@@ -189,17 +197,18 @@
       if (it.art) return `${it.plus ? `+${it.plus} ` : ''}${d.name} "${it.art}"`;
       const brand = it.brand ? (it.brand === 'storm' || it.brand === 'holy' ? ` of ${DC.BRANDS[it.brand].name}` : '') : '';
       const pre = it.brand && !brand ? DC.BRANDS[it.brand].name + ' ' : '';
-      return `${d.slot !== 'ring' ? `+${it.plus} ` : ''}${pre}${d.name}${brand}${it.ego ? ' ' + it.ego : ''}`;
+      return `${JEWEL.includes(d.slot) ? '' : `+${it.plus} `}${pre}${d.name}${brand}${it.ego ? ' ' + it.ego : ''}`;
     }
     itemInfo(it) {
       const d = DC.ITEMS[it.k], out = [];
       if (d.cat === 'potion' || d.cat === 'scroll') return [this.known[it.k] ? d.desc : 'You do not know what this does yet.'];
       if (d.desc) out.push(d.desc);
+      if (it.am) out.push(DC.AMULETS[it.am].desc);
       if (d.slot === 'weapon') {
-        out.push(`${DC.SKILLS[d.skill]}, damage ${d.dmg}, speed ${d.delay}%, accuracy +${d.hit}${d.hands === 2 ? ', two-handed' : ''}${d.range ? ', ranged' : ''}`);
-        out.push({ axes: 'Hits every adjacent enemy.', maces: 'May stun.', long: 'Ripostes when enemies miss.', short: 'Deadly against the sleeping.', staves: 'Boosts spells.', bows: 'Weak in melee.' }[d.skill]);
+        out.push(`${DC.SKILLS[d.skill]}, damage ${d.dmg}, speed ${d.delay}%, accuracy +${d.hit}${d.hands === 2 ? ', two-handed' : ''}${d.range ? `, range ${d.range}` : ''}`);
+        out.push({ axes: 'Hits every adjacent enemy.', maces: 'May stun.', long: 'Ripostes when enemies miss.', short: 'Deadly against the sleeping.', staves: 'Boosts spells.', bows: 'Weak in melee.', polearms: 'Hits from 2 tiles away.', throwing: 'Throw it, or fight with it. It always comes back.' }[d.skill]);
       } else if (d.slot === 'shield') out.push(`Shield strength ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
-      else if (d.slot !== 'ring' && d.slot) out.push(`AC ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
+      else if (d.slot && !JEWEL.includes(d.slot)) out.push(`AC ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
       if (it.brand) out.push(`${cap(DC.BRANDS[it.brand].name)}: ${DC.BRANDS[it.brand].desc}`);
       const props = { ...d.props }; for (const [k, v] of Object.entries(it.props || {})) props[k] = (props[k] || 0) + v;
       for (const [k, v] of Object.entries(props)) out.push(`${DC.PROPS[k]} ${v > 0 ? '+' : ''}${v}`);
@@ -365,6 +374,8 @@
       if (this.isPlayer(src) && this.p.god === 'ashael' && ['fire', 'cold', 'elec'].includes(el)) dmg = Math.round(dmg * (1 + this.p.piety / 500));
       if (this.isPlayer(a)) {
         if (a.st.bulwark) dmg = Math.ceil(dmg / 2);
+        if (this.amulet('warding')) dmg = Math.round(dmg * 0.9);
+        if (a.st.lichdom && dmg > 0) { const n = Math.min(a.mp, dmg); a.mp -= n; dmg -= n; if (n) this.num(a, n, '#7d8bff'); }
         if (dmg > 0) { a.hp -= dmg; this.interrupt = true; this.num(a, dmg, '#ff5d5d'); }
         if (a.hp <= 0 && !this.cheatDeath()) this.die(cause || (src ? `slain by ${this.def(src).unique ? '' : /^[aeiou]/.test(this.def(src).name) ? 'an ' : 'a '}${this.def(src).name}` : 'killed'));
         else if (dmg && a.hp > 0 && a.hp < this.maxHp() * 0.3 && !this.warned) { this.warned = true; this.say('*** You are badly hurt! ***', 'bad'); }
@@ -381,6 +392,7 @@
     cheatDeath() {
       const p = this.p;
       if (p.st.daybreak) { delete p.st.daybreak; p.hp = Math.ceil(this.maxHp() / 2); this.say('Lumenna closes her hands around your flame. You live.', 'god'); return true; }
+      if (this.amulet('last breath')) { p.equip.amulet = null; p.hp = Math.ceil(this.maxHp() * 0.4); this.say('Your amulet draws your last breath for you, and shatters.', 'good'); return true; }
       return false;
     }
     die(cause) {
@@ -428,7 +440,7 @@
         this.say(`Quillith adds something to you: ${DC.MUTATIONS[k].name}. ${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''}.`, 'god');
       }
     }
-    heal(n) { const p = this.p, b = p.hp; p.hp = Math.min(this.maxHp(), p.hp + Math.round(n)); if (p.hp - b > 1) this.num(p, `+${p.hp - b}`, '#7dff8a'); if (p.hp > this.maxHp() * 0.5) this.warned = false; return p.hp - b; }
+    heal(n) { const p = this.p, b = p.hp; p.hp = Math.min(this.maxHp(), p.hp + Math.round(this.amulet('the healer') ? n * 1.33 : n)); if (p.hp - b > 1) this.num(p, `+${p.hp - b}`, '#7dff8a'); if (p.hp > this.maxHp() * 0.5) this.warned = false; return p.hp - b; }
 
     // ---- experience ----
     apt(k) { const a = DC.RACES[this.p.race].apt; return (a[k] || 0) + (a.all || 0); }
@@ -483,6 +495,7 @@
       this.say(`You ${verb} ${this.mname(m)} for ${total}.`, 'hit');
       this.how = ranged ? 'shot' : verb === 'stab' ? 'stab' : 'melee'; this.hurt(m, total, 'phys', p); this.how = null; delete p.st.vanish;
       if (this.mut('venom') && !ranged && m.hp > 0 && R.chance(0.25 * this.mut('venom'))) this.poison(m, 4);
+      if (!ranged && !d.inert && this.amulet('the leech')) this.heal(total * 0.06);
       if (w.brand === 'vampiric' && !d.undead && !d.inert && R.chance(0.6)) this.heal(1 + total * 0.18);
       if (m.hp > 0) {
         if (w.brand === 'venom') this.poison(m, 3);
@@ -494,16 +507,23 @@
     melee(m) {
       const p = this.p, s = this.attackStats();
       this.fx.push({ type: 'lunge', who: 0, x: m.x, y: m.y });
-      this.train(s.w.range ? 'fighting' : s.w.skill, 2); this.train('fighting');
+      this.train(s.w.skill === 'bows' ? 'fighting' : s.w.skill, 2); this.train('fighting');
       this.strike(m);
       if (s.w.skill === 'axes') for (const o of this.lv.mons.slice()) if (o !== m && !o.ally && !o.hidden && cheb(o, p) === 1) this.strike(o, { mult: 0.65 });
       if (m.hp > 0 && this.rng.chance((DC.RACES[p.race].headbutt ? 0.3 : 0) + 0.25 * this.mut('horns'))) { const d = this.rng.int(3, 6 + p.lvl); this.say(`You headbutt ${this.mname(m)} for ${d}.`, 'hit'); this.hurt(m, d, 'phys', p); }
       this.noise(5);
       this.spend(s.delay);
     }
+    inRange(m) { const r = this.weapon().range; return !!r && cheb(m, this.p) <= r + (this.p.god === 'isfara' ? 2 : 0); }
+    // A polearm reaches over one tile.
+    canReach(m) {
+      const d = cheb(m, this.p); if (d === 1) return true;
+      return d === 2 && this.weapon().skill === 'polearms' && this.sees(m) && DC.line(this.lv.t, this.p.x, this.p.y, m.x, m.y).slice(0, -1).every(([a, b]) => !opaque(this.tile(a, b)));
+    }
     fire(x, y) {
       const p = this.p, s = this.attackStats(true);
-      if (!s.w.range) { this.say('You are not wielding a bow.', 'dim'); return false; }
+      if (!s.w.range) { this.say('You have nothing to shoot or throw.', 'dim'); return false; }
+      if (!this.inRange({ x, y })) { this.say('That is too far away.', 'dim'); return false; }
       if (x === p.x && y === p.y || !this.vis[idx(x, y)]) return false;
       this.shoot(x, y);
       this.noise(4); this.spend(s.delay * (p.st.perfect ? 0.5 : 1));
@@ -529,7 +549,7 @@
     // ---- statuses ----
     afflict(a, k, n) {
       if (!this.isPlayer(a)) { const d = this.def(a); if (d.inert) return; if (d.boss && ['stun', 'fear', 'conf'].includes(k)) return; if (d.unique) n = Math.ceil(n / 2); }
-      if (k === 'conf' && this.isPlayer(a) && this.mut('thickskull')) return;
+      if (k === 'conf' && this.isPlayer(a) && (this.mut('thickskull') || this.amulet('clarity'))) return;
       a.st[k] = Math.max(a.st[k] || 0, n);
       if (this.isPlayer(a)) this.interrupt = true;
     }
@@ -542,10 +562,16 @@
     telegraph(q, txt) { this.telegraphs.push(q); this.say(txt, 'bad'); this.interrupt = true; }
     // Pushes the player straight away from a monster.
     shovePlayer(m, n) {
+      if (this.amulet('the anchor') || this.p.st.bulwark) return;
       const p = this.p, dx = Math.sign(p.x - m.x), dy = Math.sign(p.y - m.y); let k = 0;
       while (k < n && walkable(this.tile(p.x + dx, p.y + dy)) && !this.monAt(p.x + dx, p.y + dy)) { p.x += dx; p.y += dy; k++; }
       if (!k) return;
       this.say(`${cap(this.mname(m))} knocks you flying!`, 'bad'); this.floods = {}; this.look(); this.interrupt = true;
+    }
+    shoveMon(m, n) {
+      const p = this.p, dx = Math.sign(m.x - p.x), dy = Math.sign(m.y - p.y), swim = this.def(m).fly || this.def(m).swim;
+      if (this.def(m).inert || this.def(m).boss) return;
+      while (n-- > 0 && walkable(this.tile(m.x + dx, m.y + dy), swim) && !this.monAt(m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; }
     }
     wake(m) { if (m.hidden || this.def(m).inert) return; m.state = 'hunt'; m.lost = 0; m.tx = this.p.x; m.ty = this.p.y; }
     noise(rad) { for (const m of this.lv.mons) if (!m.ally && cheb(m, this.p) <= rad && m.state !== 'hunt' && m.state !== 'flee' && this.rng.chance(rad > 20 ? 1 : 0.55)) this.wake(m); }
@@ -559,9 +585,9 @@
         if (DC.inside(a, b) && v[idx(a, b)] && !opaque(this.tile(a, b)) && (rad < 2 || (a - x) ** 2 + (b - y) ** 2 <= rad * rad + 1)) out.push([a, b]);
       return out;
     }
-    cloud(x, y, el, turns, dmg, src) {
+    cloud(x, y, el, turns, dmg, src, dice) {
       const l = this.lv, c = l.clouds.find(c => c.x === x && c.y === y);
-      if (c) Object.assign(c, { el, turns, dmg, mine: src }); else l.clouds.push({ x, y, el, turns, dmg, mine: src });
+      if (c) Object.assign(c, { el, turns, dmg, mine: src, dice }); else l.clouds.push({ x, y, el, turns, dmg, mine: src, dice });
     }
     teleport(a, min, max) {
       const d = this.flood(a.x, a.y), foes = this.isPlayer(a) ? this.threats() : [this.p];
@@ -583,10 +609,10 @@
     }
 
     // ---- magic ----
-    beamPath(x, y, len = VIEW) {
+    beamPath(x, y, len = VIEW, dig = false) {
       const p = this.p, out = DC.line(this.lv.t, p.x, p.y, x, y), n = out.length;
       for (let i = n + 1; i <= len; i++) out.push([Math.round(p.x + ((x - p.x) * i) / n), Math.round(p.y + ((y - p.y) * i) / n)]);
-      const stop = out.findIndex(([a, b]) => !DC.inside(a, b) || opaque(this.tile(a, b)));
+      const stop = out.findIndex(([a, b]) => !DC.inside(a, b) || (opaque(this.tile(a, b)) && !(dig && [T.WALL, T.PILLAR, T.DOOR].includes(this.tile(a, b)))));
       return stop < 0 ? out : out.slice(0, stop);
     }
     cast(k, x, y) {
@@ -624,17 +650,21 @@
           const at = { x: m.x, y: m.y }, dmg = zap(m, roll() * 0.8 ** n);
           this.say(`${s.name} hits ${this.mname(m)} for ${dmg}.`, 'hit');
           m = s.chain && this.hostiles().filter(o => !done.has(o.id) && cheb(o, at) <= 4).sort((a, b) => cheb(a, at) - cheb(b, at))[0];
+          if (s.push && hit.hp > 0) this.shoveMon(hit, s.push);
           if (m) this.fx.push({ type: 'bolt', fx: at.x, fy: at.y, x: m.x, y: m.y, color });
         }
       } else if (s.target === 'beam') {
-        const path = this.beamPath(x, y), last = path[path.length - 1];
+        const path = this.beamPath(x, y, VIEW, s.dig), last = path[path.length - 1];
+        if (s.dig) { for (const [a, b] of path) if (opaque(this.tile(a, b))) this.setTile(a, b, T.FLOOR); this.look(); }
         if (last) this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: last[0], y: last[1], color, wide: true });
         for (const [a, b] of path) { const m = this.monAt(a, b); if (m && !m.ally && !m.hidden) this.say(`${s.name} sears ${this.mname(m)} for ${zap(m, roll())}.`, 'hit'); }
       } else if (s.target === 'ball') {
         let c = [x, y];
         for (const [a, b] of DC.line(this.lv.t, p.x, p.y, x, y)) { if (opaque(this.tile(a, b))) break; c = [a, b]; const m = this.monAt(a, b); if (m && !m.ally) break; }
-        this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: c[0], y: c[1], color }, { type: 'burst', x: c[0], y: c[1], rad: s.rad, color });
-        for (const [a, b] of this.disc(c[0], c[1], s.rad)) {
+        this.fx.push({ type: 'bolt', fx: p.x, fy: p.y, x: c[0], y: c[1], color }, { type: 'burst', x: c[0], y: c[1], rad: s.delay ? 0 : s.rad, color });
+        if (s.delay) { this.telegraphs.push({ x: c[0], y: c[1], turns: 2, rad: s.rad, cells: this.disc(c[0], c[1], s.rad), el: s.el, color, mine: s.name, roll: [s.dice, s.die(pw)], what: 'A small sun is about to land here.' }); this.say('A second sun appears overhead.', 'good'); }
+        else if (k === 'thunderhead') { for (const [a, b] of this.disc(c[0], c[1], s.rad)) this.cloud(a, b, 'elec', 7, 0, true, [2, 4 + pw / 6]); this.say('A storm cloud gathers.', 'good'); }
+        else for (const [a, b] of this.disc(c[0], c[1], s.rad)) {
           if (s.cloud) this.cloud(a, b, s.cloud, R.int(4, 7), 3 + pw / 12, true);
           if (a === p.x && b === p.y) { this.say(`You are caught in your own ${s.name}!`, 'bad'); this.hurt(p, roll() * 0.5, s.el, null, `consumed by ${s.name}`); continue; }
           const m = this.monAt(a, b); if (m && !m.ally) { if (m.hidden) this.reveal(m); this.say(`${s.name} hits ${this.mname(m)} for ${zap(m, roll())}.`, 'hit'); }
@@ -645,7 +675,19 @@
           if (R.chance(0.6)) this.cloud(a, b, 'fire', 3, 2 + pw / 14, true);
           const m = this.monAt(a, b); if (m && !m.ally) this.say(`Cinders burn ${this.mname(m)} for ${zap(m, R.dice(3, 3 + pw / 9))}.`, 'hit');
         }
-      } else if (k === 'icearmour') { p.st.rime = 20 + (pw >> 1); this.say('Rime crackles over your skin.', 'good'); }
+      } else if (s.call) {
+        // Summoning skill counts for more here than general learning does, so one tome does not make a summoner.
+        const hd = Math.max(1, Math.round(s.call.hd(Math.min(pw, p.skills.summon * 9)))); let n = 0;
+        for (let i = 0; i < s.call.n; i++) if (this.ally(s.call.k, s.call.ttl, { ahd: hd })) n++;
+        this.say(n ? `${n > 1 ? n + ' allies answer' : 'An ally answers'} your call.` : 'There is no room for anyone.', n ? 'good' : 'dim');
+      } else if (k === 'abszero') {
+        this.fx.push({ type: 'burst', x: p.x, y: p.y, rad: 6, color });
+        for (const m of this.hostiles()) { const u = this.def(m); zap(m, R.dice(2, 4 + pw / 6)); if (m.hp > 0 && !u.boss && !u.inert) m.st.stun = Math.max(m.st.stun || 0, u.unique ? 2 : 4); }
+        this.say('For a moment, nothing moves at all.', 'good');
+      } else if (k === 'lichdom') { p.st.lichdom = 21; this.say('Your heart stops. You hardly notice.', 'good'); }
+      else if (k === 'static') { p.st.static = 16; p.shock = pw; this.say('Your hair stands on end.', 'good'); }
+      else if (k === 'tempest') { p.st.tempest = 6; p.gale = pw; this.say('The air turns white.', 'good'); }
+      else if (k === 'icearmour') { p.st.rime = 20 + (pw >> 1); this.say('Rime crackles over your skin.', 'good'); }
       else if (k === 'blink') { if (!this.teleport(p, 3, 6)) this.say('There is nowhere to go.', 'dim'); }
       else if (k === 'terror') { for (const m of this.threats()) if (R.chance(0.9 - this.def(m).hd * 0.04 + pw / 200)) this.afflict(m, 'fear', 6 + (pw >> 4)); this.say('A soundless scream rolls outward.', 'good'); }
       else if (k === 'bonenova') {
@@ -714,6 +756,7 @@
     addAlly(m) {
       const l = this.lv, mine = l.mons.filter(o => o.ally); if (mine.length >= ALLIES) l.mons.splice(l.mons.indexOf(mine.sort((a, b) => a.id - b.id)[0]), 1);
       if (this.p.god === 'orumai') m.hp = m.max = Math.round(m.max * (1 + this.p.piety / 200));
+      if (this.amulet('the beastmaster')) m.hp = m.max = Math.round(m.max * 1.33);
       l.mons.push(m); return m;
     }
     pray() {
@@ -884,8 +927,9 @@
     autofight() {
       const m = this.nearest(), p = this.p;
       if (!m) { this.say('No enemies in view.', 'dim'); return false; }
-      if (this.weapon().range && cheb(m, p) > 1) return this.fire(m.x, m.y);
+      if (cheb(m, p) > 1 && this.inRange(m)) return this.fire(m.x, m.y);
       if (cheb(m, p) === 1) return this.move(m.x - p.x, m.y - p.y);
+      if (this.canReach(m)) { this.melee(m); return true; }
       const d = this.flood(m.x, m.y), best = this.stepBy(p, d, 1);
       if (!best) { this.say('You cannot reach it.', 'dim'); return false; }
       return this.move(best[0] - p.x, best[1] - p.y);
@@ -930,13 +974,13 @@
       p.mpAcc += 0.05 + mm * 0.009;
       if (p.regenAcc >= 1) { const n = p.regenAcc | 0; p.regenAcc -= n; p.hp = Math.min(mh, p.hp + n); if (p.hp > mh * 0.5) this.warned = false; }
       if (p.mpAcc >= 1) { const n = p.mpAcc | 0; p.mpAcc -= n; p.mp = Math.min(mm, p.mp + n); }
-      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', redhour: 'The red hour ends.', daybreak: 'The light around you fades.', vanish: 'You can be seen again.', marked: 'The marked hour ends.', bulwark: 'You can move again.', thorns: 'The earth is only earth again.', perfect: 'The perfect hour ends.', reshape: 'Your body forgets its other shape.', drain: 'Warmth returns to you.' };
+      const names = { might: 'You feel less mighty.', haste: 'Time catches up with you.', stone: 'Your skin softens.', rime: 'Your rime mail melts.', conf: 'Your head clears.', brill: 'You feel ordinary again.', slow: 'You move freely again.', root: 'You tear yourself loose.', redhour: 'The red hour ends.', daybreak: 'The light around you fades.', vanish: 'You can be seen again.', marked: 'The marked hour ends.', bulwark: 'You can move again.', thorns: 'The earth is only earth again.', perfect: 'The perfect hour ends.', reshape: 'Your body forgets its other shape.', lichdom: 'Your heart starts again.', static: 'The static fades.', tempest: 'The tempest blows out.', drain: 'Warmth returns to you.' };
       for (const k of Object.keys(p.st)) if (--p.st[k] <= 0) { delete p.st[k]; if (k === 'reshape') this.fitVitals(); if (names[k]) this.say(names[k], 'dim'); }
 
       for (const c of l.clouds.slice()) {
         if (--c.turns <= 0) { l.clouds.splice(l.clouds.indexOf(c), 1); continue; }
-        if (p.x === c.x && p.y === c.y) this.hurt(p, R.int(1, c.dmg), c.el, null, c.el === 'fire' ? 'burned to death' : 'frozen to death');
-        const m = this.monAt(c.x, c.y); if (m && !m.ally && !m.hidden) this.hurt(m, R.int(1, c.dmg), c.el, c.mine ? p : null);
+        if (p.x === c.x && p.y === c.y) this.hurt(p, c.dice ? R.dice(...c.dice) / 2 : R.int(1, c.dmg), c.el, null, { fire: 'burned to death', elec: 'struck by lightning' }[c.el] || 'frozen to death');
+        const m = this.monAt(c.x, c.y); if (m && !m.ally && !m.hidden) this.hurt(m, c.dice ? R.dice(...c.dice) : R.int(1, c.dmg), c.el, c.mine ? p : null);
         if (this.over) return;
       }
       for (const m of l.mons.slice()) {
@@ -946,9 +990,17 @@
         if (this.def(m).regen) m.hp = Math.min(m.max, m.hp + this.def(m).regen);
         if (m.ttl && --m.ttl <= 0) { l.mons.splice(l.mons.indexOf(m), 1); if (this.sees(m)) this.say(`${cap(this.mname(m))} collapses into dust.`, 'dim'); }
       }
+      if (p.st.tempest) for (const m of R.shuffle(this.hostiles()).slice(0, 2)) { this.fx.push({ type: 'bolt', fx: m.x, fy: m.y - 3, x: m.x, y: m.y, color: EL_COLOR.elec, wide: true }); this.say(`Lightning strikes ${this.mname(m)} for ${this.hurt(m, R.dice(3, 5 + p.gale / 5), 'elec', p)}.`, 'hit'); }
       for (const g of this.telegraphs.slice()) if (--g.turns <= 0) {
         this.telegraphs.splice(this.telegraphs.indexOf(g), 1);
         this.fx.push({ type: 'burst', x: g.x, y: g.y, rad: g.rad ?? 2, color: g.color || '#c04bff' });
+        if (g.mine) {
+          for (const [a, b] of g.cells) {
+            const m = this.monAt(a, b); if (m && !m.ally && !m.hidden) this.say(`${g.mine} hits ${this.mname(m)} for ${this.hurt(m, R.dice(...g.roll), g.el, p)}.`, 'hit');
+            if (p.x === a && p.y === b) { this.say(`You are caught in your own ${g.mine}!`, 'bad'); this.hurt(p, R.dice(...g.roll) / 2, g.el, null, `consumed by ${g.mine}`); }
+          }
+          continue;
+        }
         for (const [a, b] of g.cells) {
           if (p.x === a && p.y === b) { this.say(g.hit || 'The grave-circle erupts beneath you!', 'bad'); this.hurt(p, g.share ? this.maxHp() * g.share : R.int(...(g.dmg || [20, 38])), g.el || 'necro', null, g.cause || 'buried in a grave-circle'); }
           const m = this.monAt(a, b); if (m?.ally) this.hurt(m, 30, 'phys', null);
@@ -994,14 +1046,18 @@
         if (s) return this.step(m, s);
       }
       // Pick on whoever is closest: the player or a servant.
-      const foe = this.lv.mons.filter(o => o.ally && cheb(o, m) <= 5).concat(seesYou || dist === 1 ? [p] : []).sort((a, b) => cheb(a, m) - cheb(b, m))[0];
+      const foe = this.lv.mons.filter(o => o.ally && cheb(o, m) <= 5).concat(seesYou || dist === 1 ? [p] : []).sort((a, b) => cheb(a, m) - cheb(b, m) || 0).sort((a, b) => (d.boss ? this.isPlayer(b) - this.isPlayer(a) : 0))[0];
       if (this.hook(m, 'onTurn', foe)) return;
       if (foe && this.isPlayer(foe) || (foe && d.ranged)) {
         const fd = cheb(foe, m);
         if (d.spells && fd <= 8 && R.chance(0.3) && this.monCast(m, d, foe, R.pick(d.spells))) return;
         if (d.ranged && fd > 1 && this.sees(m) && R.chance(0.75)) return this.monShoot(m, d, foe, d.ranged.dmg + d.hd * 0.8, 'phys', d.ranged.name, d.ranged.color, true);
       }
-      if (foe && cheb(foe, m) === 1) return this.monHit(m, d, foe);
+      if (foe && cheb(foe, m) === 1) {
+        this.monHit(m, d, foe);
+        if (this.isPlayer(foe) && p.st.static && m.hp > 0) this.say(`Static shocks ${this.mname(m)} for ${this.hurt(m, R.dice(1, 4 + p.shock / 5), 'elec', p)}.`, 'hit');
+        return;
+      }
       if (d.erratic && R.chance(d.erratic)) return this.shuffle(m, d);
       const to = foe || { x: m.tx ?? p.x, y: m.ty ?? p.y };
       const s = this.stepBy(m, this.flood(to.x, to.y, swim), 1, swim);
@@ -1020,7 +1076,7 @@
       const p = this.p, foe = this.hostiles().filter(o => !this.def(o).inert && o.state !== 'sleep').sort((a, b) => cheb(a, m) - cheb(b, m))[0];
       if (foe && cheb(foe, m) === 1) {
         if (this.rng.chance(this.hitChance(9 + d.hd * 1.3, this.def(foe).ev))) {
-          const n = Math.max(1, this.dmgRoll(d.dmg) * (p.god === 'orumai' ? 1 + p.piety / 200 : 1) - this.rng.int(0, this.def(foe).ac));
+          const n = Math.max(1, this.dmgRoll(d.dmg) * (p.god === 'orumai' ? 1 + p.piety / 200 : 1) * (this.amulet('the beastmaster') ? 1.33 : 1) - this.rng.int(0, this.def(foe).ac));
           this.fx.push({ type: 'lunge', who: m.id, x: foe.x, y: foe.y }); this.hurt(foe, n, 'phys', m);
         }
         return;

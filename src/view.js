@@ -154,7 +154,7 @@
     cloud(c, q, X, Y, S, now) {
       const u = S / 16; for (let i = 0; i < 14; i++) {
         const h = hash(q.x * 31 + i, q.y * 17 + i * 7), t = (now / (q.el === 'fire' ? 420 : 1100) + h / 100) % 1, x = X + (h % 14) * u + Math.sin(now / 300 + i) * u, y = Y + S - t * S;
-        c.globalAlpha = (1 - t) * 0.85; c.fillStyle = q.el === 'fire' ? (t < 0.35 ? '#ffd75a' : t < 0.7 ? '#f4751f' : '#a3301a') : (t < 0.5 ? '#d8f6ff' : '#8fc8e8'); c.fillRect(x, y, u * (q.el === 'fire' ? 2.4 : 3.2), u * 2.4);
+        c.globalAlpha = (1 - t) * 0.85; c.fillStyle = q.el === 'fire' ? (t < 0.35 ? '#ffd75a' : t < 0.7 ? '#f4751f' : '#a3301a') : q.el === 'elec' ? (h % 5 ? '#6c7396' : '#fff9b0') : (t < 0.5 ? '#d8f6ff' : '#8fc8e8'); c.fillRect(x, y, u * (q.el === 'fire' ? 2.4 : 3.2), u * 2.4);
       } c.globalAlpha = 1;
     }
     effects(c, S, ox, oy, now) {

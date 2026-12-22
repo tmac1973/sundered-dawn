@@ -6,36 +6,37 @@
   DC.SKILLS = {
     fighting: 'Fighting', short: 'Short Blades', long: 'Long Blades', axes: 'Axes', maces: 'Maces',
     staves: 'Staves', bows: 'Bows', unarmed: 'Unarmed', armour: 'Armour', dodging: 'Dodging',
+    polearms: 'Polearms', throwing: 'Throwing',
     shields: 'Shields', stealth: 'Stealth', spellcasting: 'Spellcasting', fire: 'Fire Magic',
-    ice: 'Ice Magic', necro: 'Necromancy', arcane: 'Arcane Magic',
+    ice: 'Ice Magic', necro: 'Necromancy', arcane: 'Arcane Magic', storm: 'Storm Magic', summon: 'Summoning',
   };
-  DC.SCHOOLS = ['fire', 'ice', 'necro', 'arcane'];
+  DC.SCHOOLS = ['fire', 'ice', 'necro', 'arcane', 'storm', 'summon'];
 
   // apt: skill aptitudes. +4 trains twice as fast, -4 half as fast.
   DC.RACES = {
     human: { name: 'Human', spr: 'player_human', str: 11, dex: 11, int: 11, hp: 1, mp: 1, apt: { all: 1 },
       ability: 'secondwind', blurb: 'Adaptable and stubborn. Learns every skill quickly.', perk: 'All skills train faster.' },
     dwarf: { name: 'Deep Dwarf', spr: 'player_dwarf', str: 14, dex: 8, int: 9, hp: 1.15, mp: 0.8,
-      apt: { axes: 3, maces: 3, armour: 4, shields: 2, fighting: 2, stealth: -3, dodging: -2, spellcasting: -2 },
+      apt: { axes: 3, maces: 3, throwing: 1, armour: 4, shields: 2, fighting: 2, stealth: -3, dodging: -2, spellcasting: -2 },
       props: { ac: 2, rP: 1 }, ability: 'stoneskin', blurb: 'Stone in the blood, ale in the beard.', perk: '+2 AC, resists poison.' },
     elf: { name: 'Dusk Elf', spr: 'player_elf', str: 8, dex: 13, int: 15, hp: 0.82, mp: 1.3,
-      apt: { spellcasting: 3, fire: 2, ice: 2, necro: 2, arcane: 3, short: 2, bows: 2, dodging: 2, stealth: 2, fighting: -2, maces: -3, armour: -3 },
+      apt: { spellcasting: 3, fire: 2, ice: 2, necro: 2, arcane: 3, storm: 2, summon: 2, short: 2, bows: 2, dodging: 2, stealth: 2, fighting: -2, maces: -3, armour: -3 },
       ability: 'blink', blurb: 'Frail heirs of a sunless court, steeped in sorcery.', perk: 'Large mana pool, superb caster.' },
     minotaur: { name: 'Minotaur', spr: 'player_minotaur', str: 16, dex: 9, int: 6, hp: 1.2, mp: 0.5,
-      apt: { fighting: 3, axes: 3, maces: 3, long: 2, unarmed: 3, armour: 1, spellcasting: -5, fire: -4, ice: -4, necro: -4, arcane: -4, stealth: -2 },
+      apt: { fighting: 3, axes: 3, maces: 3, long: 2, unarmed: 3, armour: 1, spellcasting: -5, fire: -4, ice: -4, necro: -4, arcane: -4, storm: -4, summon: -4, polearms: 1, stealth: -2 },
       noSlot: 'helm', headbutt: true, ability: 'charge', blurb: 'Mazes are home. Everyone else is trespassing.', perk: 'Headbutts after attacks. Cannot wear helms.' },
     mycon: { name: 'Mycon', spr: 'player_mycon', str: 10, dex: 8, int: 13, hp: 1.1, mp: 1.1,
-      apt: { necro: 4, stealth: 3, unarmed: 1, maces: 1, fire: -4, dodging: -2, bows: -2 },
+      apt: { necro: 4, summon: 2, stealth: 3, unarmed: 1, maces: 1, fire: -4, dodging: -2, bows: -2 },
       props: { regen: 2, rP: 1, rF: -1 }, ability: 'spores', blurb: 'A walking colony with opinions.', perk: 'Regenerates fast, resists poison, burns easily.' },
     ratkin: { name: 'Ratkin', spr: 'player_ratkin', str: 8, dex: 16, int: 11, hp: 0.85, mp: 1,
-      apt: { short: 4, stealth: 4, dodging: 4, bows: 2, fighting: -1, armour: -3, axes: -2, long: -1 },
+      apt: { short: 4, stealth: 4, dodging: 4, bows: 2, throwing: 2, fighting: -1, armour: -3, axes: -2, long: -1 },
       moveDelay: 80, ability: 'scurry', blurb: 'If you can hear one, it wanted you to.', perk: 'Moves 25% faster than anyone.' },
     revenant: { name: 'Revenant', spr: 'player_revenant', str: 13, dex: 9, int: 12, hp: 1.05, mp: 1,
       apt: { necro: 3, long: 2, armour: 1, dodging: -1, fire: -2 }, undead: true,
       props: { rC: 1, rP: 1, rN: 1, rF: -1 }, ability: 'siphon', blurb: 'Died here once already. Took it personally.',
       perk: 'Resists cold, poison and draining. Weak to fire. Potions heal half.' },
     drakeling: { name: 'Drakeling', spr: 'player_drakeling', str: 13, dex: 10, int: 11, hp: 1.05, mp: 1,
-      apt: { fire: 4, unarmed: 2, ice: -4, stealth: -2, fighting: 1 },
+      apt: { fire: 4, storm: 2, unarmed: 2, ice: -4, stealth: -2, fighting: 1 },
       props: { ac: 1, rF: 1, rC: -1 }, ability: 'breath', blurb: 'Not a dragon yet. Do not bring it up.', perk: 'Fire breath, fire resistance, tough scales.' },
   };
 
@@ -60,6 +61,10 @@
       gear: ['dagger', 'robe'], cons: [['p_magic', 1]], blurb: 'Yesterday\'s enemies are today\'s staff.' },
     arcanist: { name: 'Arcanist', str: 0, dex: 1, int: 4, skills: { arcane: 4, spellcasting: 3, dodging: 2, staves: 1, fighting: 1 },
       gear: ['quarterstaff', 'robe'], cons: [['p_magic', 1]], blurb: 'Unerring bolts and convenient absences.' },
+    stormcaller: { name: 'Stormcaller', str: 0, dex: 1, int: 4, skills: { storm: 4, spellcasting: 3, dodging: 2, staves: 1, fighting: 1 },
+      gear: ['quarterstaff', 'robe'], cons: [['p_magic', 1]], blurb: 'Never the tallest thing in the room. Always the loudest.' },
+    summoner: { name: 'Summoner', str: 0, dex: 1, int: 4, skills: { summon: 4, spellcasting: 3, dodging: 2, staves: 1, fighting: 1 },
+      gear: ['quarterstaff', 'robe'], cons: [['p_magic', 1]], blurb: 'Why get hurt when you have friends for that?' },
   };
 
   // tier = the depth around which an item starts to appear.
@@ -82,6 +87,21 @@
     shortbow: W('shortbow', 'i_bow', 'bows', 9, 110, 2, 1, { hands: 2, range: 8 }),
     longbow: W('longbow', 'i_bow', 'bows', 14, 120, 2, 4, { hands: 2, range: 8, tint: 'hue-rotate(60deg)' }),
     arbalest: W('siege arbalest', 'i_bow', 'bows', 23, 150, 4, 7, { hands: 2, range: 8, tint: 'sepia(.6) hue-rotate(180deg)' }),
+    spear: W('spear', 'i_spear', 'polearms', 9, 105, 2, 1),
+    glaive: W('glaive', 'i_glaive', 'polearms', 17, 120, 1, 4, { hands: 2 }),
+    sarissa: W('sarissa', 'i_spear', 'polearms', 22, 135, 1, 7, { hands: 2, tint: 'sepia(.7) hue-rotate(330deg) saturate(1.6)' }),
+    knives: W('throwing knives', 'i_knives', 'throwing', 7, 85, 3, 1, { range: 5 }),
+    hatchet: W('throwing hatchets', 'i_hatchet', 'throwing', 11, 100, 1, 4, { range: 5 }),
+    javelin: W('javelins', 'i_javelin', 'throwing', 16, 120, 2, 7, { range: 5 }),
+    // The top tier waits below the Lich King.
+    nightfang: W('nightfang', 'i_dagger', 'short', 11, 68, 6, 11, { min: 11, tint: 'hue-rotate(260deg) saturate(2) brightness(.9)' }),
+    sunblade: W('sunblade', 'i_sword', 'long', 16, 92, 4, 11, { min: 11, tint: 'sepia(1) hue-rotate(5deg) saturate(3)' }),
+    worldsplitter: W('worldsplitter', 'i_axe', 'axes', 26, 135, -1, 11, { min: 11, hands: 2, tint: 'sepia(1) hue-rotate(230deg) saturate(2)' }),
+    fallenstar: W('fallen star', 'i_mace', 'maces', 27, 140, -1, 11, { min: 11, hands: 2, tint: 'sepia(1) hue-rotate(5deg) saturate(3)' }),
+    deepstaff: W('staff of the deep', 'i_staff', 'staves', 16, 105, 3, 11, { min: 11, hands: 2, props: { power: 25, mp: 8 }, tint: 'hue-rotate(200deg) saturate(1.5)' }),
+    starbow: W('starbow', 'i_bow', 'bows', 28, 148, 5, 11, { min: 11, hands: 2, range: 8, tint: 'sepia(1) hue-rotate(210deg) saturate(2.5)' }),
+    cometlance: W('comet lance', 'i_glaive', 'polearms', 27, 133, 2, 11, { min: 11, hands: 2, tint: 'sepia(1) hue-rotate(170deg) saturate(2)' }),
+    starcaster: W('starcasters', 'i_knives', 'throwing', 20, 118, 4, 11, { min: 11, range: 5, tint: 'sepia(1) hue-rotate(5deg) saturate(3)' }),
 
     robe: A('robe', 'i_robe', 'body', 2, 0, 1),
     leather: A('leather armour', 'i_leather', 'body', 4, 1, 1),
@@ -89,6 +109,11 @@
     scalemail: A('scale mail', 'i_plate', 'body', 6, 3, 2, { tint: 'sepia(.6) brightness(.85)' }),
     plate: A('plate armour', 'i_plate', 'body', 10, 5, 4),
     crystalplate: A('crystal plate', 'i_plate', 'body', 14, 7, 8, { tint: 'sepia(.8) hue-rotate(150deg) saturate(2)' }),
+    voidplate: A('void plate', 'i_plate', 'body', 18, 7, 11, { min: 11, tint: 'sepia(1) hue-rotate(230deg) saturate(1.6) brightness(.7)' }),
+    starweave: A('starweave robe', 'i_robe', 'body', 8, 0, 11, { min: 11, props: { power: 15, mp: 6 }, tint: 'hue-rotate(60deg) brightness(1.3)' }),
+    aegis: A('dawn aegis', 'i_shield', 'shield', 18, 3, 11, { min: 11, tint: 'sepia(1) saturate(2.5)' }),
+    starhelm: A('star-iron helm', 'i_helm', 'helm', 5, 1, 11, { min: 11, tint: 'sepia(1) hue-rotate(200deg) saturate(1.6)' }),
+    voidboots: A('voidwalker boots', 'i_boots', 'boots', 4, 0, 11, { min: 11, props: { ev: 2 }, tint: 'sepia(1) hue-rotate(230deg) saturate(1.6)' }),
     buckler: A('buckler', 'i_shield', 'shield', 5, 0, 1, { tint: 'sepia(.3)' }),
     kite: A('kite shield', 'i_shield', 'shield', 9, 2, 3, { tint: 'hue-rotate(180deg)' }),
     tower: A('tower shield', 'i_shield', 'shield', 14, 4, 6, { tint: 'grayscale(.8)' }),
@@ -97,6 +122,7 @@
     boots: A('boots', 'i_boots', 'boots', 1, 0, 1),
     sabatons: A('sabatons', 'i_boots', 'boots', 3, 1, 4, { tint: 'grayscale(.9) brightness(1.2)' }),
     ring: { cat: 'ring', slot: 'ring', name: 'ring', spr: 'i_ring', tier: 1 },
+    amulet: { cat: 'amulet', slot: 'amulet', name: 'amulet', spr: 'i_amulet', tier: 1, min: 4 },
 
     p_heal: { cat: 'potion', name: 'mending', freq: 34, good: 1, desc: 'Restores a lot of health and cures poison.' },
     p_magic: { cat: 'potion', name: 'magic', freq: 12, good: 1, desc: 'Refills your mana.' },
@@ -138,6 +164,12 @@
     ['of the magi', { power: 12, mp: 4 }], ['of shadows', { stealth: 6 }], ['of mending', { regen: 2 }], ['of the serpent', { rP: 1 }]];
   DC.RINGS = [['protection', { ac: 3 }, 0], ['evasion', { ev: 4 }, 120], ['the bear', { str: 4 }, 30], ['the cat', { dex: 4 }, 90], ['the owl', { int: 4 }, 220],
     ['embers', { rF: 1, power: 5 }, 345], ['rime', { rC: 1, power: 5 }, 190], ['regeneration', { regen: 3 }, 300], ['the deep well', { mp: 9 }, 250], ['slaying', { slay: 3 }, 10], ['life', { hp: 15 }, 140]];
+  DC.AMULETS = {
+    warding: { props: { ac: 1 }, hue: 0, desc: 'You take a tenth less damage from everything.' }, 'the healer': { props: { regen: 1 }, hue: 100, desc: 'Everything that heals you heals a third more.' },
+    clarity: { props: { mp: 6 }, hue: 40, desc: 'Nothing can confuse you.' }, 'the leech': { props: {}, hue: 170, desc: 'Your melee hits heal you a little.' },
+    'the archer': { props: { dex: 1 }, hue: 300, desc: 'Shots and throws are more accurate and do a fifth more damage.' }, 'the beastmaster': { props: {}, hue: 270, desc: 'Your allies have a third more health and damage.' },
+    'the anchor': { props: { ac: 2 }, hue: 210, desc: 'Nothing can push, pull or teleport you against your will.' }, 'last breath': { props: { hp: 5 }, hue: 130, desc: 'Prevents one death, then breaks.' },
+  };
   DC.ARTNAMES = {
     pre: ['Grief', 'Dawn', 'Widow', 'Ember', 'Hollow', 'Thorn', 'Star', 'Gloom', 'Oath', 'Raven', 'Salt', 'Bone', 'Whisper', 'Iron'],
     post: { weapon: ['bite', 'song', 'reaver', 'fang', 'breaker', 'kiss', 'edge', 'reckoning'], armour: ['ward', 'shroud', 'mantle', 'bulwark', 'hide', 'vigil'], ring: ['loop', 'promise', 'eye', 'whorl', 'debt'] },
@@ -145,6 +177,7 @@
 
   DC.SPELLS = {
     flamedart: { name: 'Flame Dart', school: 'fire', tier: 0, mp: 1, target: 'bolt', el: 'fire', dice: 2, die: p => 3 + p / 7, desc: 'A quick bolt of fire.' },
+    sunfall: { name: 'Sunfall', school: 'fire', tier: 4, mp: 13, target: 'ball', rad: 3, el: 'fire', dice: 6, die: p => 5 + p / 5, delay: true, desc: 'A small sun lands on the target one turn later.' },
     ignite: { name: 'Ring of Cinders', school: 'fire', tier: 1, mp: 3, target: 'self', el: 'fire', desc: 'Burns everything adjacent and leaves flames.' },
     fireball: { name: 'Fireball', school: 'fire', tier: 2, mp: 5, target: 'ball', rad: 1, el: 'fire', dice: 3, die: p => 4 + p / 6, desc: 'Explodes on impact. Mind your own feet.' },
     firestorm: { name: 'Firestorm', school: 'fire', tier: 3, mp: 9, target: 'ball', rad: 2, el: 'fire', dice: 4, die: p => 5 + p / 5, cloud: 'fire', desc: 'A great blast that leaves the ground burning.' },
@@ -152,16 +185,30 @@
     icearmour: { name: 'Rime Mail', school: 'ice', tier: 1, mp: 3, target: 'self', desc: 'Encases you in ice for bonus AC.' },
     freezecloud: { name: 'Freezing Cloud', school: 'ice', tier: 2, mp: 5, target: 'ball', rad: 1, el: 'cold', dice: 1, die: p => 4 + p / 6, cloud: 'cold', desc: 'Leaves a lingering killing fog.' },
     glaciate: { name: 'Glaciate', school: 'ice', tier: 3, mp: 9, target: 'ball', rad: 2, el: 'cold', dice: 4, die: p => 4 + p / 5, slow: 6, desc: 'Shatters and slows everything in a wide burst.' },
+    abszero: { name: 'Absolute Zero', school: 'ice', tier: 4, mp: 13, target: 'self', el: 'cold', desc: 'Hurts and freezes everything in view for 3 turns.' },
     drainlife: { name: 'Siphon', school: 'necro', tier: 0, mp: 2, target: 'bolt', el: 'necro', dice: 2, die: p => 3 + p / 8, leech: 0.4, desc: 'Drains life and gives you some of it.' },
     raise: { name: 'Raise Dead', school: 'necro', tier: 1, mp: 3, target: 'self', desc: 'Corpses in view rise and fight for you.' },
     terror: { name: 'Terror', school: 'necro', tier: 2, mp: 5, target: 'self', desc: 'Everything in view flees or freezes.' },
     bonenova: { name: 'Harvest', school: 'necro', tier: 3, mp: 9, target: 'self', el: 'necro', desc: 'Rips the life from everything in view.' },
+    lichdom: { name: 'Lichdom', school: 'necro', tier: 4, mp: 13, target: 'self', desc: 'For 20 turns, damage takes your mana before your health.' },
     missile: { name: 'Magic Missile', school: 'arcane', tier: 0, mp: 1, target: 'bolt', el: 'arcane', dice: 2, die: p => 2 + p / 8, sure: true, desc: 'Never misses. Nothing resists it.' },
     blink: { name: 'Blink', school: 'arcane', tier: 1, mp: 3, target: 'self', desc: 'Hop a short way, away from enemies.' },
-    chain: { name: 'Chain Lightning', school: 'arcane', tier: 2, mp: 5, target: 'bolt', el: 'elec', dice: 3, die: p => 3 + p / 6, chain: 3, desc: 'Leaps between nearby enemies.' },
+    lance: { name: 'Force Lance', school: 'arcane', tier: 2, mp: 5, target: 'bolt', el: 'arcane', dice: 3, die: p => 4 + p / 6, push: 2, desc: 'A hard blow that throws the target back 2 tiles.' },
+    chain: { name: 'Chain Lightning', school: 'storm', tier: 2, mp: 5, target: 'bolt', el: 'elec', dice: 3, die: p => 3 + p / 6, chain: 3, desc: 'Leaps between nearby enemies.' },
     orbspell: { name: 'Unmaking', school: 'arcane', tier: 3, mp: 8, target: 'beam', el: 'arcane', dice: 5, die: p => 4 + p / 5, desc: 'A beam that passes through everything in line.' },
+    sundering: { name: 'Sundering', school: 'arcane', tier: 4, mp: 13, target: 'beam', el: 'arcane', dice: 7, die: p => 5 + p / 5, dig: true, desc: 'A beam that unmakes monsters and walls alike.' },
+    spark: { name: 'Spark', school: 'storm', tier: 0, mp: 1, target: 'bolt', el: 'elec', dice: 2, die: p => 3 + p / 7, desc: 'A snap of lightning.' },
+    static: { name: 'Static Field', school: 'storm', tier: 1, mp: 3, target: 'self', desc: 'For 15 turns, whatever attacks you in melee gets a shock.' },
+    thunderhead: { name: 'Thunderhead', school: 'storm', tier: 3, mp: 9, target: 'ball', rad: 2, el: 'elec', desc: 'A storm cloud that strikes everything under it for 6 turns.' },
+    tempest: { name: 'Tempest', school: 'storm', tier: 4, mp: 13, target: 'self', el: 'elec', desc: 'For 5 turns, lightning strikes two enemies in view each turn.' },
+    whelp: { name: 'Call Whelp', school: 'summon', tier: 0, mp: 2, target: 'self', call: { k: 'whelp', n: 1, hd: p => 2 + p / 20, ttl: 30 }, desc: 'A small drake fights for you for 30 turns.' },
+    blades: { name: 'Spectral Blades', school: 'summon', tier: 1, mp: 3, target: 'self', call: { k: 'blade', n: 3, hd: p => 1 + p / 25, ttl: 12 }, desc: 'Three fast blades fight for you for 12 turns.' },
+    warbear: { name: 'Call Warbear', school: 'summon', tier: 2, mp: 5, target: 'self', call: { k: 'warbear', n: 1, hd: p => 5 + p / 15, ttl: 40 }, desc: 'An armoured bear fights for you for 40 turns.' },
+    wildpack: { name: 'Wild Pack', school: 'summon', tier: 3, mp: 9, target: 'self', call: { k: 'wolf', n: 4, hd: p => 4 + p / 18, ttl: 40 }, desc: 'Four wolves fight for you for 40 turns.' },
+    avatar: { name: 'Avatar of the Deep', school: 'summon', tier: 4, mp: 13, target: 'self', call: { k: 'avatar', n: 1, hd: p => 10 + p / 12, ttl: 30 }, desc: 'Something ancient and enormous fights for you for 30 turns.' },
   };
-  DC.TIER_SKILL = [1, 4, 7, 11]; // school skill needed to know each tier of spell
+  DC.SPELLS = Object.fromEntries(DC.SCHOOLS.flatMap(sc => Object.entries(DC.SPELLS).filter(e => e[1].school === sc).sort((a, b) => a[1].tier - b[1].tier)));
+  DC.TIER_SKILL = [1, 4, 7, 11, 15]; // school skill needed to know each tier of spell
 
   DC.ABILITIES = {
     secondwind: { name: 'Second Wind', cd: 350, desc: 'Recover 40% of your health.' },
