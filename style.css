@@ -65,6 +65,12 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
   .cols, .inv, .two { grid-template-columns: 1fr; } .grid, .bgs { grid-template-columns: repeat(3, 1fr); } .bossart { width: 180px; height: 180px; } h1 { font-size: 42px; }
 }
 
+/* The bag scrolls beside the worn items. A narrow screen has one column, so there the window scrolls as a whole. */
+@media (min-width: 861px) {
+  .win.split { display: flex; flex-direction: column; overflow: hidden; } .split header { flex: none; }
+  .split .inv { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); } .split .inv > div { overflow-y: auto; min-height: 0; padding-right: 6px; } .split .inv h3 { position: sticky; top: 0; z-index: 1; margin-top: 0; padding: 4px 0; background: var(--panel); }
+}
+
 #place.flee { color: #ff7a5c; font-weight: bold; animation: flee 0.8s infinite alternate; } @keyframes flee { to { color: #ffd24a; } }
 .places .it { display: flex; gap: 8px; align-items: baseline; width: 100%; } .places .it small { margin-left: auto; text-align: right; }
 

@@ -194,7 +194,7 @@
     const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), tip: () => DC.tip.item(g, it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
     const use = it => doIt(() => g.use(it));
     open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring', 'amulet'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
-      h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide');
+      h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide split');
   }
   function spellWin() {
     const g = ui.g, list = g.spells(), all = Object.entries(DC.SPELLS).filter(([k, s]) => !list.includes(k) && (g.p.skills[s.school] > 0 || !list.length)).slice(0, 8);
