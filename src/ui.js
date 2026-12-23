@@ -186,15 +186,21 @@
 
   // ---- windows ----
   const LET = 'abcdefghijklmnopqrstuvwxyz';
-  function inventory() {
+  function inventory(note) {
     const g = ui.g, p = g.p, order = ['weapon', 'armour', 'ring', 'amulet', 'potion', 'scroll', 'tome'];
     p.inv.sort((a, b) => order.indexOf(DC.ITEMS[a.k].cat) - order.indexOf(DC.ITEMS[b.k].cat));
-    const info = h('div', { class: 'info' }, 'Hover an item to see what it does. Click it or press its letter to use it. Right-click to drop it.');
+    const info = h('div', { class: 'info' }, note && h('p', { class: 'gold' }, note), h('p', {}, 'Hover an item to see what it does. Click it or press its letter to use it.'), h('p', {}, 'To drop an item, right-click it or press Shift and its letter.'));
     const doIt = fn => { close(); fn(); after(); };
     const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), tip: () => DC.tip.item(g, it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
     const use = it => doIt(() => g.use(it));
+    // The bag stays open after a drop, unless something happens that the player must see.
+    const drop = it => {
+      const top = $('.bag').scrollTop, page = $('.win').scrollTop, name = g.itemName(it); g.interrupt = false; doIt(() => g.drop(it));
+      if (g.over || g.interrupt || ui.modal) return;
+      inventory(`You drop ${name}.`); $('.bag').scrollTop = top; $('.win').scrollTop = page;
+    };
     open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring', 'amulet'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
-      h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide split');
+      h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => drop(it))) : 'Empty.')), (k, shift) => { const it = k.length === 1 && p.inv[LET.indexOf(k.toLowerCase())]; if (it) (shift ? drop : use)(it); }, 'wide split');
   }
   function spellWin() {
     const g = ui.g, list = g.spells(), all = Object.entries(DC.SPELLS).filter(([k, s]) => !list.includes(k) && (g.p.skills[s.school] > 0 || !list.length)).slice(0, 8);
@@ -252,7 +258,7 @@
       h('div', { class: 'row' }, h('button', { class: 'go', disabled: !can, onclick: yes }, h('kbd', {}, 'y'), mine ? (p.piety >= 100 ? 'Piety is full' : p.gold < 40 ? 'Offering needs 40 gold' : 'Offer 40 gold (+15 piety)') : old ? 'Switch to this god' : 'Worship'), h('button', { onclick: close }, h('kbd', {}, 'n'), mine ? 'Leave' : 'Walk away')))), key => { if (key === 'y') yes(); else if (key === 'n') close(); });
   }
   function help() {
-    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['D', 'Places: where you have been, and quick travel'], ['f', 'Shoot, throw, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
+    const rows = [['Arrows, numpad, hjklyubn', 'Move and attack (yubn are diagonals)'], ['Mouse', 'Click to walk or attack, hover to inspect, right-click for details'], ['o', 'Auto-explore'], ['Tab', 'Attack the nearest enemy'], ['D', 'Places: where you have been, and quick travel'], ['f', 'Shoot, throw, or repeat your last attack spell'], ['1 to 9, or z', 'Cast a spell'], ['a', 'Racial ability'], ['v / V', 'Your god\'s small power (25 piety) / large power (needs 70, costs 50)'], ['r or 5', 'Rest until healed'], ['s or .', 'Wait one turn'], ['i', 'Inventory. There, a letter uses an item and Shift + letter drops it'], ['m / C', 'Skills / character'], ['> and <', 'Walk to the stairs, then use them'], ['g / c', 'Pick up / close a door'], ['p, or click yourself', 'At an altar: read about its god, then choose'], ['x', 'Look around'], ['Mouse wheel, + / -', 'Zoom the map'], ['M', 'Mute'], ['Esc', 'Menu']];
     open('How to play', h('div', {}, h('p', {}, 'Kill the Lich King on floor 10, take his key, and go through the gate behind his throne. Floors 11 to 14 each hide a way into a branch. Three branches give you the three runes that open the door on floor 15. Take the Orb from behind it, and carry it back up to the gate. Time passes only when you act. Death is permanent.'), h('table', { class: 'keys' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v)))),
       h('ul', {}, ['Unknown potions and scrolls are best tried at full health, before you need them.', 'Sleeping monsters (z) take huge damage, most of all from short blades.', 'Fight in corridors and doorways. Leave by the stairs when a fight goes wrong.', 'Heavy armour hurts dodging, stealth and spellcasting until your skills catch up.', 'The Lich King will not stay dead while his phylacteries stand.', 'When the floor glows, move off it before it strikes.', 'A red warning names a monster that is far too strong for its floor. Nobody will think less of you for leaving.', 'A branch has three floors. The third holds a rune, behind a guardian. You need three runes; a fourth is worth points.', 'Each branch has its own rule: ice, tides, traps, graves or false faces. Look around with x when something seems odd.', 'Auto-explore walks round every trap you have seen. A quick eye (Dex) finds them sooner.', 'An amulet does one thing no other item does. Read it with i before you decide.', 'Polearms reach over one tile. Thrown weapons come back to your hand by themselves.', 'Once you hold the Orb, do not stand and fight. Run.'].map(t => h('li', {}, t)))), k => (k === 'Enter' || k === ' ') && close());
   }
@@ -355,7 +361,7 @@
   }
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (ui.modal) { if (e.key === 'Escape' && ui.modal.dismiss !== false) { e.preventDefault(); leave(); } else if (ui.modal.onKey && e.key !== 'Tab') { if (e.key === 'Enter' && document.activeElement?.closest?.('.win button')) return; ui.modal.onKey(e.key); } return; }
+    if (ui.modal) { if (e.key === 'Escape' && ui.modal.dismiss !== false) { e.preventDefault(); leave(); } else if (ui.modal.onKey && e.key !== 'Tab') { if (e.key === 'Enter' && document.activeElement?.closest?.('.win button')) return; ui.modal.onKey(e.key, e.shiftKey); } return; }
     if (!ui.g || $('#play').hidden) return;
     const mv = e.code.startsWith('Numpad') ? PAD[e.code] : MOVES[e.key];
     if (ui.target) {
