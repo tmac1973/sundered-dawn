@@ -1,8 +1,8 @@
 // Builds the kind of character that gets past the Lich King, to test and balance the Deep without playing ten floors first.
 import './load.mjs';
 const DC = globalThis.DC;
-DC.fixture = ({ seed = 1, race = 'human', bg = 'fighter', god = null, lvl = 17, place = 'main:11', name = 'Fixture' }) => {
-  const g = new DC.Game({ seed, race, bg, name }), p = g.p, R = new DC.Rng(DC.hashSeed(seed, 'fixture')), start = DC.BACKGROUNDS[bg].skills, goal = DC.xpFor(lvl);
+DC.fixture = ({ seed = 1, race = 'human', bg = 'fighter', god = null, lvl = 17, place = 'main:11', name = 'Fixture', diff = 'easy' }) => {
+  const g = new DC.Game({ seed, race, bg, name, diff }), p = g.p, R = new DC.Rng(DC.hashSeed(seed, 'fixture')), start = DC.BACKGROUNDS[bg].skills, goal = DC.xpFor(lvl);
   const best = p.skills.spellcasting >= 3 ? 'int' : ['short', 'bows', 'throwing'].includes(g.weapon().skill) ? 'dex' : 'str';
   while (p.xp < goal) { for (const k in start) p.use[k] = start[k] * 3; g.gainXp(Math.max(1, Math.min(goal - p.xp, Math.ceil(goal / 40)))); while (p.statPts) g.raiseStat(best); }
   for (let i = 0; i < 12; i++) {

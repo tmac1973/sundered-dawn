@@ -72,6 +72,14 @@ test('two-handed weapons and shields exclude each other, and nothing is lost', (
   assert.equal(g.p.equip.weapon, null); assert.equal(g.p.equip.shield.k, 'buckler'); assert.equal(g.p.inv.length, n + 2);
 });
 
+test('enchant armour improves the piece you choose, and only pieces that can still improve', () => {
+  const g = arena(), e = g.p.equip, read = target => { const it = g.makeItem('s_encha'); g.p.inv.push(it); assert.ok(g.use(it, target)); assert.ok(!g.p.inv.includes(it)); };
+  e.helm = g.makeItem('helm'); assert.deepEqual(g.enchantable(), [e.body, e.shield, e.helm]);
+  const before = [e.body.plus, e.shield.plus];
+  for (let i = 1; i <= 9; i++) { read(e.helm); assert.equal(e.helm.plus, i); }
+  assert.deepEqual([e.body.plus, e.shield.plus], before); assert.ok(!g.enchantable().includes(e.helm));
+});
+
 test('every potion, scroll, spell and ability runs', () => {
   for (const k of Object.keys(DC.ITEMS).filter(k => ['potion', 'scroll'].includes(DC.ITEMS[k].cat))) { const g = arena(); add(g, 'orc', 33, 20); const it = g.makeItem(k); g.p.inv.push(it); assert.ok(g.use(it), k); assert.ok(g.known[k]); }
   for (const [k, s] of Object.entries(DC.SPELLS)) {

@@ -65,6 +65,25 @@ This set ran just before Ithmaal's wave was slowed from every 7 turns to every 9
 | Mana | 1.5 for each point of Spellcasting | 3 more for each point past 10 | Full mana killed about three monsters in the Deep |
 | Necromancy | No effect on the undead | Half damage from skill 12 | Much of the Deep is undead |
 
+## Difficulty levels
+
+Added on 2026-12-23. Easy is the game as measured above; its figures did not change. Standard and Hard have more monsters
+that give less experience each, more of them awake, less treasure, and stronger monsters. The effect starts on floor 3,
+is full on floor 8, and is half from floor 11 on.
+
+| Level | Reached floor 10 | Killed Vorthas | Escaped, from floor 11 |
+| --- | --- | --- | --- |
+| Easy (640 and 240 games) | 51.1% | 6.3% | 9.6% |
+| Easy, with a bot that dodges on every floor (320 games) | 51.3% | 28.1% | |
+| Standard, with that bot (640 and 240 games) | 28.6% | 10.0% | 5.4% |
+| Hard, with that bot (640 and 240 games) | 18.1% | 4.7% | 2.9% |
+
+- More monsters alone made the game easier (50% more: Vorthas killed in 42.5%), because they are experience. So each
+  kill gives less when there are more of them.
+- The full effect on floor 11 and below was too much: on Hard, 56% died on floor 11 and nobody escaped.
+- The runs from floor 11 start with the same made-up character on every level, so on Standard and Hard they carry
+  a little more treasure than a real one would.
+
 ## Limits of these figures
 
 - **The bot dodges better from floor 11 on.** On floors 1-10 it keeps its old habits, so that the figures can be

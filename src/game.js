@@ -19,8 +19,8 @@
   const TRANSIENT = ['how', 'free', 'sensed', 'fx', 'vis', 'floods', 'rng'];
 
   class Game {
-    constructor({ seed = (Math.random() * 1e9) | 0, race = 'human', bg = 'fighter', name = 'Nameless' } = {}) {
-      Object.assign(this, { v: SAVE_VERSION, seed, turn: 0, time: 0, nextId: 1, place: null, levels: {}, log: [], over: null, kills: 0, killed: {}, telegraphs: [] });
+    constructor({ seed = (Math.random() * 1e9) | 0, race = 'human', bg = 'fighter', name = 'Nameless', diff = 'easy' } = {}) {
+      Object.assign(this, { v: SAVE_VERSION, seed, diff, turn: 0, time: 0, nextId: 1, place: null, levels: {}, log: [], over: null, kills: 0, killed: {}, telegraphs: [] });
       this.rng = new Rng(hashSeed(seed, 'play'));
       const S = new Rng(hashSeed(seed, 'setup'));
       const pots = Object.keys(DC.ITEMS).filter(k => DC.ITEMS[k].cat === 'potion'), looks = S.shuffle([...DC.POTION_LOOKS]);
@@ -71,6 +71,7 @@
       for (const k of Object.keys(DC.SKILLS)) if (p.skills[k] == null) { p.skills[k] = 0; p.sxp[k] = 0; p.use[k] = 0; }
       if (knew) p.skills.storm = p.skills.arcane >> 1;
       if (!g.spells().includes(p.quick)) p.quick = g.spells()[0] || null;
+      g.diff ??= 'easy'; // games from before there was a choice
       g.quest ??= { key: false, runes: [], boss: false, orb: false };
       g.transient(); g.look();
       return g;
@@ -79,6 +80,7 @@
     // ---- helpers ----
     get lv() { return this.levels[this.place]; }
     get depth() { return DC.dangerOf(this.plan, this.place); } // how dangerous it is here
+    harsh(key, depth = this.depth) { return DC.harsh(this.diff, key, depth); }
     exit(dir) { return this.lv.exits.find(e => e.dir === dir); }
     get deep() { return this.plan.finale === 'deep'; }
     orbFree() { return this.deep ? this.quest.boss : !!this.lichDead; }
@@ -299,10 +301,10 @@
       return c.length ? R.pick(c) : null;
     }
     shove(m) { const c = this.freeNear(m.x, m.y, m); if (c) [m.x, m.y] = c; else this.lv.mons.splice(this.lv.mons.indexOf(m), 1); }
-    makeMon(k, x, y, extra = {}) {
+    makeMon(k, x, y, extra = {}, depth = this.depth) {
       if (DC.MONSTERS[k].rank && extra.D == null && !extra.ahd) extra = { ...extra, D: this.depth };
       const d = DC.defAt(k, extra.D, extra.ahd);
-      const hp = Math.round(d.hp * hpScale(d));
+      const hp = Math.round(d.hp * hpScale(d) * (extra.ally ? 1 : this.harsh('hp', depth)));
       return { id: this.nextId++, k, x, y, hp, max: hp, state: 'sleep', energy: 0, st: {}, ...extra };
     }
     pickMon(R, place) {
@@ -323,19 +325,19 @@
       const taken = new Set(g.exits.map(e => e.at));
       if (g.extra.orb) for (const c of [g.extra.orb, g.extra.boss, ...(g.extra.phyl || [])]) taken.add(idx(...c));
       const spot = (min = 0) => { const i = free.findIndex(c => g.dist[c] >= min && !taken.has(c)); const c = free.splice(Math.max(0, i), 1)[0]; taken.add(c); return c; };
-      const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra); l.mons.push(m); taken.add(c); return m; };
+      const put = (k, c, extra) => { const m = this.makeMon(k, c % W, (c / W) | 0, extra, depth); l.mons.push(m); taken.add(c); return m; };
       const near = c => { const d = DC.flood(g.t, c % W, (c / W) | 0); let b = -1; d.forEach((v, i) => { if (v > 0 && walkable(g.t[i]) && !taken.has(i) && (b < 0 || v < d[b])) b = i; }); return b; };
 
       const [branch, floor] = DC.splitPlace(place), P = DC.PLACES[branch], runes = branch !== 'main' && floor === P.floors, roomy = c => DIRS.every(([a, b]) => [T.FLOOR, T.SHALLOW].includes(g.t[c + a + b * W]));
-      const count = throne ? 9 : runes ? 11 : 8 + Math.round(depth * 0.7) + R.int(0, 2);
+      const count = Math.round((throne ? 9 : runes ? 11 : 8 + Math.round(depth * 0.7) + R.int(0, 2)) * this.harsh('mobs', depth)), asleep = this.harsh('asleep', depth), less = Math.round(this.harsh('less', depth));
       // Vault slots are filled from the floor's normal share of monsters and loot, so vaults add no danger or riches.
       const slots = k => g.vaults.flatMap(v => v.slots[k]), guards = slots('M').filter(c => g.dist[c] >= 8), shelves = slots('$');
       for (const v of g.vaults) for (const c of v.cells) taken.add(c);
       for (let n = 0; n < count;) {
-        if (guards.length) { put(this.pickMon(R, place), guards.pop(), { state: R.chance(0.65) ? 'sleep' : 'wander' }); n++; continue; }
+        if (guards.length) { put(this.pickMon(R, place), guards.pop(), { state: R.chance(asleep) ? 'sleep' : 'wander' }); n++; continue; }
         const k = this.pickMon(R, place); let c;
         if (DC.MONSTERS[k].inert) { const i = free.findIndex(c => g.dist[c] >= 10 && !taken.has(c) && roomy(c)); if (i < 0) continue; c = free.splice(i, 1)[0]; } else if (DC.MONSTERS[k].only) { const wets = []; g.t.forEach((v, i) => { if ((v === T.WATER || v === T.SHALLOW) && !taken.has(i) && (g.dist[i] < 0 || g.dist[i] >= 8)) wets.push(i); }); if (!wets.length) continue; c = R.pick(wets); } else c = spot(10);
-        const state = R.chance(0.65) ? 'sleep' : 'wander';
+        const state = R.chance(asleep) ? 'sleep' : 'wander';
         put(k, c, { state: DC.MONSTERS[k].traits?.sleeper ? 'sleep' : state }); n++;
         for (let j = 1; j < R.int(1, DC.MONSTERS[k].group || 1); j++, n++) put(k, near(c), { state });
       }
@@ -358,8 +360,8 @@
       const prize = branch !== 'main' && !runes && this.plan.arts?.[branch]?.vault, trove = prize && !this.quest.arts?.includes(prize) && g.vaults.find(v => v.slots.$.length && DC.VAULTS.find(o => o.id === v.id).places.includes(branch));
       if (trove) { const c = trove.slots.$[0]; shelves.splice(shelves.indexOf(c), 1); l.items.push({ x: c % W, y: (c / W) | 0, item: this.makeArt(prize) }); (this.quest.arts ??= []).push(prize); }
       drop(this.makeItem('p_heal'));
-      for (let i = R.int(4, 6); i--;) drop(this.randomCons(R, depth));
-      for (let i = R.int(2, 3); i--;) drop(this.randomGear(R, depth));
+      for (let i = R.int(4, 6) - less; i--;) drop(this.randomCons(R, depth));
+      for (let i = R.int(2, 3) - less; i--;) drop(this.randomGear(R, depth));
       for (let i = R.int(2, 4); i--;) drop(this.makeItem('gold', R.int(8, 16) + depth * R.int(3, 8)));
       // Chests, altars. A solid chest must not block a corridor, so it needs open floor all round.
       const open = () => { const i = free.findIndex(c => g.t[c] === T.FLOOR && DIRS.every(([a, b]) => [T.FLOOR, T.SHALLOW].includes(g.t[c + a + b * W])) && !l.items.some(o => idx(o.x, o.y) === c) && !taken.has(c)); return i < 0 ? -1 : free.splice(i, 1)[0]; };
@@ -459,11 +461,12 @@
       if (m.k === 'phylactery') this.say('The phylactery bursts. Somewhere, a king flinches.', 'boss');
       if (m.summoned) return;
       const fool = mine && this.p.god === 'zimbel';
-      if (m.loot) this.dropAt(m.x, m.y, this.randomGear(this.rng, this.depth, d.unique ? 2 : 1));
+      const relic = this.harsh('relic');
+      if (m.loot) this.dropAt(m.x, m.y, this.randomGear(this.rng, this.depth, d.unique && (relic >= 1 || this.rng.chance(relic)) ? 2 : 1));
       else if (!m.small && this.rng.chance(fool ? 0.4 : 0.16)) this.dropAt(m.x, m.y, this.rng.chance(0.25) ? this.randomGear(this.rng, this.depth) : this.rng.chance(0.45) ? this.randomCons(this.rng, this.depth) : this.makeItem('gold', this.rng.int(4, 10) + this.depth * 3));
       if (mine && !d.noxp) {
         const first = !this.killed[m.k]; this.kills++; this.killed[m.k] = (this.killed[m.k] || 0) + 1;
-        this.gainXp((3 + d.hd ** 2 * 1.5) * (d.unique ? 2 : 1) * (m.small ? 0.35 : 1) * (m.stray ? 0.3 : 1));
+        this.gainXp((3 + d.hd ** 2 * 1.5) * (d.unique ? 2 : 1) * (m.small ? 0.35 : 1) * (m.stray ? 0.3 : 1) / this.harsh('mobs'));
         const p = this.p;
         if (p.god) {
           this.piety((1 + d.hd * 0.25) * DC.GODS[p.god].kill(this, m, d, this.isPlayer(src) ? this.how || 'other' : 'other', src));
@@ -828,8 +831,16 @@
     }
 
     // ---- items in use ----
-    use(it) {
-      const d = DC.ITEMS[it.k], p = this.p, R = this.rng, fresh = !this.known[it.k];
+    identify(it) {
+      if (this.known[it.k]) return; const d = DC.ITEMS[it.k]; this.known[it.k] = true;
+      if (this.p.god === 'zimbel') this.piety(4);
+      this.say(`It is a ${d.cat} of ${d.name}.`, 'item');
+    }
+    // The worn pieces that a scroll of enchant armour can improve.
+    enchantable() { return ['body', 'shield', 'helm', 'boots'].map(s => this.p.equip[s]).filter(a => a && a.plus < 9); }
+    // `target` is the piece to enchant. Without one, the scroll picks for itself.
+    use(it, target) {
+      const d = DC.ITEMS[it.k], p = this.p, R = this.rng;
       if (d.slot) return this.equip(it);
       if (it.k === 'tome') {
         for (let i = 0; i < 2; i++) p.skills[it.school] = Math.min(27, p.skills[it.school] + 1);
@@ -837,9 +848,7 @@
         p.use[it.school] += 3; this.useUp(it); this.spend(200); return true;
       }
       if (d.cat !== 'potion' && d.cat !== 'scroll') return false;
-      this.useUp(it); this.known[it.k] = true;
-      if (fresh && p.god === 'zimbel') this.piety(4);
-      if (fresh) this.say(`It is a ${d.cat} of ${d.name}.`, 'item');
+      this.useUp(it); this.identify(it);
       const half = DC.RACES[p.race].undead ? 0.5 : 1;
       switch (it.k) {
         case 'p_heal': this.heal((12 + this.maxHp() * 0.45) * half); delete p.st.pois; this.say('Your wounds close.', 'good'); break;
@@ -854,7 +863,7 @@
         case 's_tele': this.teleport(p, 14, 99); this.say('You are elsewhere.', 'good'); break;
         case 's_blink': this.teleport(p, 3, 7); this.say('You blink.', 'good'); break;
         case 's_enchw': { const w = p.equip.weapon; if (w && w.plus < 9) { w.plus++; this.say(`Your weapon glows: ${this.itemName(w)}.`, 'good'); } else this.say('Your hands glow briefly.', 'dim'); break; }
-        case 's_encha': { const a = ['body', 'shield', 'helm', 'boots'].map(s => p.equip[s]).filter(a => a && a.plus < 9); if (a.length) { const w = R.pick(a); w.plus++; this.say(`Your armour glows: ${this.itemName(w)}.`, 'good'); } else this.say('Your skin glows briefly.', 'dim'); break; }
+        case 's_encha': { const a = this.enchantable(); if (a.length) { const w = a.includes(target) ? target : R.pick(a); w.plus++; this.say(`Your armour glows: ${this.itemName(w)}.`, 'good'); } else this.say('Your skin glows briefly.', 'dim'); break; }
         case 's_map': this.lv.t.forEach((v, i) => { if (v !== T.WALL) for (const [a, b] of [[0, 0], ...DIRS]) this.lv.seen[i + a + b * W] ||= 2; }); this.say('The floor unrolls in your mind.', 'good'); break;
         case 's_fear': for (const m of this.threats()) this.afflict(m, 'fear', 12); this.say('Your enemies remember other appointments.', 'good'); break;
         case 's_acq': this.dropAt(p.x, p.y, this.randomGear(R, this.depth, 2)); this.pickup(); break;
@@ -1204,7 +1213,7 @@
         return;
       }
       if (p.equip.shield) { this.train('shields', 1); if (R.chance(this.blockChance())) { this.num(p, 'block', '#d0d0ff'); this.say(`You block ${this.mname(m)}.`, 'dim'); if (p.god === 'brannoc') this.piety(0.5); return; } }
-      let n = this.dmgRoll(d.dmg * dmgScale(d) * (m.small ? 0.6 : 1) * (m.surge ? 1.5 : 1)); m.surge = false; n = Math.max(0, n - R.int(0, Math.round(this.ac() * 0.8)));
+      let n = this.dmgRoll(d.dmg * dmgScale(d) * this.harsh('dmg') * (m.small ? 0.6 : 1) * (m.surge ? 1.5 : 1)); m.surge = false; n = Math.max(0, n - R.int(0, Math.round(this.ac() * 0.8)));
       if (d.el) n += this.resist(p, n * 0.3, d.el);
       if (!n) { this.say(`${cap(this.mname(m))} hits your armour.`, 'dim'); if (p.god === 'brannoc') this.piety(0.5); this.num(p, '0', '#ccc'); return; }
       this.say(`${cap(this.mname(m))} hits you for ${Math.round(n)}.`, 'hurt');
@@ -1225,7 +1234,7 @@
       const ev = this.isPlayer(foe) ? this.ev() : this.def(foe).ev;
       if (this.isPlayer(foe)) { this.train('dodging', 0.6); if (foe.equip.shield && physical && R.chance(this.blockChance())) { this.say(`You block the ${name}.`, 'dim'); return true; } }
       if (!R.chance(this.hitChance(12 + d.hd, ev))) { if (this.isPlayer(foe)) this.say(`${cap(this.mname(m))}: ${name} misses you.`, 'dim'); return true; }
-      let n = this.dmgRoll(dmg * dmgScale(d));
+      let n = this.dmgRoll(dmg * dmgScale(d) * (m.ally ? 1 : this.harsh('dmg')));
       if (this.isPlayer(foe)) n = Math.max(1, n - R.int(0, physical ? this.ac() : this.ac() >> 2));
       n = this.hurt(foe, n, el, m);
       if (this.isPlayer(foe)) { this.say(`${cap(this.mname(m))} hits you with ${physical ? (/^[aeiou]/.test(name) ? 'an ' : 'a ') : ''}${name} for ${n}.`, 'hurt'); if (physical && d.ranged?.poison && !this.over) this.poison(foe, d.ranged.poison); }

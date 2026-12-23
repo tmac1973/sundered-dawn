@@ -96,13 +96,14 @@
   function title() {
     stop(); close(); ui.g = null; show('#title');
     const saved = store.get('save', null), scores = store.get('scores', []);
-    let info = null, old = false; try { const s = saved && JSON.parse(saved); old = s && s.v !== 2; if (s && !old) info = `${s.p.name}, level ${s.p.lvl} ${DC.RACES[s.p.race].name} ${DC.BACKGROUNDS[s.p.bg].name}, ${DC.placeName(s.place)}`; } catch { store.del('save'); }
+    let info = null, old = false; try { const s = saved && JSON.parse(saved); old = s && s.v !== 2; if (s && !old) info = `${s.p.name}, level ${s.p.lvl} ${DC.RACES[s.p.race].name} ${DC.BACKGROUNDS[s.p.bg].name}, ${DC.placeName(s.place)}, ${levelName(s.diff)}`; } catch { store.del('save'); }
     fill($('#title'), h('div', { class: 'hero' }, icon('m_boss', '', 'bossart'), h('div', {}, h('h1', {}, 'Sundered Dawn'), h('p', { class: 'sub' }, 'Ten floors down, a dead king guards a gate. Below it, something ate the dawn.'),
       old && h('p', { class: 'bad' }, 'Your save is from an older version of the dungeon and cannot continue. ', h('button', { onclick: () => { store.del('save'); title(); } }, 'Delete the old save')),
       h('nav', {}, info && h('button', { class: 'big', onclick: () => resume(saved) }, 'Continue', h('small', {}, info)), h('button', { class: 'big', onclick: creation }, 'New game'), h('button', { class: 'big', onclick: help }, 'How to play')))),
-      scores.length ? h('div', { class: 'scores' }, h('h3', {}, 'Hall of the Fallen'), h('table', {}, scores.slice(0, 8).map((s, i) => h('tr', { class: s.win ? 'won' : '' }, h('td', {}, i + 1), h('td', {}, s.score), h('td', {}, `${s.name}, level ${s.lvl} ${s.who}`), h('td', {}, `${s.cause}${s.win ? '' : `, ${s.where || `floor ${s.depth}`}`}`))))) : h('div'));
+      scores.length ? h('div', { class: 'scores' }, h('h3', {}, 'Hall of the Fallen'), h('table', {}, scores.slice(0, 8).map((s, i) => h('tr', { class: s.win ? 'won' : '' }, h('td', {}, i + 1), h('td', {}, s.score), h('td', {}, `${s.name}, level ${s.lvl} ${s.who}`), h('td', {}, levelName(s.diff)), h('td', {}, `${s.cause}${s.win ? '' : `, ${s.where || `floor ${s.depth}`}`}`))))) : h('div'));
   }
-  const choice = { race: store.get('race', 'human'), bg: store.get('bg', 'fighter'), name: '' };
+  const choice = { race: store.get('race', 'human'), bg: store.get('bg', 'fighter'), diff: DC.DIFFICULTY[store.get('diff', '')] ? store.get('diff', '') : 'standard', name: '' };
+  const levelName = d => DC.DIFFICULTY[d || 'easy'].name; // scores from before there was a choice were all on Easy
   function creation() {
     stop(); close(); show('#create'); choice.name ||= pick(ADJ);
     const r = DC.RACES[choice.race], b = DC.BACKGROUNDS[choice.bg], fmt = v => (v > 0 ? '+' + v : v);
@@ -118,13 +119,14 @@
           h('p', {}, h('b', {}, DC.ABILITIES[r.ability].name + ': '), DC.ABILITIES[r.ability].desc),
           best.length > 0 && h('p', { class: 'good' }, 'Learns fast: ', apts(best)), worst.length > 0 && h('p', { class: 'bad' }, 'Struggles: ', apts(worst)),
           h('p', {}, 'Starts with: ', [...gear, ...b.cons.map(c => c[0])].map((k, i) => [i ? ', ' : '', h('span', { class: 'has', tip: DC.tip.kind(k) }, (DC.ITEMS[k].cat === 'armour' || DC.ITEMS[k].cat === 'weapon' ? '' : DC.ITEMS[k].cat + ' of ') + DC.ITEMS[k].name)])), b.god && h('p', { class: 'god' }, 'Follows ', h('span', { class: 'has', tip: DC.tip.god(b.god) }, DC.GODS[b.god].name)),
+          h('h3', {}, 'Difficulty'), h('div', { class: 'levels' }, Object.entries(DC.DIFFICULTY).map(([k, d]) => h('button', { class: choice.diff === k ? 'sel' : '', 'aria-pressed': choice.diff === k, onclick: () => { choice.diff = k; creation(); } }, d.name))), h('p', { class: 'dim' }, DC.DIFFICULTY[choice.diff].blurb),
           h('label', {}, 'Name ', h('input', { id: 'pname', maxlength: 18, value: choice.name, oninput: e => (choice.name = e.target.value) })), h('label', {}, 'Seed ', h('input', { id: 'seed', maxlength: 12, placeholder: 'random', value: seed, inputmode: 'numeric' })),
           h('div', { class: 'row' }, h('button', { onclick: title }, 'Back'), h('button', { onclick: () => { choice.race = pick(Object.keys(DC.RACES)); choice.bg = pick(Object.keys(DC.BACKGROUNDS)); creation(); } }, 'Surprise me'), h('button', { class: 'go', onclick: start }, 'Descend')))));
   }
   function start() {
     const s = $('#seed').value.trim(), seed = s ? (/^\d+$/.test(s) ? Number(s) % 4294967296 : DC.hashSeed(s)) : (Math.random() * 1e9) | 0;
-    store.set('race', choice.race); store.set('bg', choice.bg);
-    begin(new DC.Game({ seed, race: choice.race, bg: choice.bg, name: choice.name.trim() || 'Nameless' }));
+    store.set('race', choice.race); store.set('bg', choice.bg); store.set('diff', choice.diff);
+    begin(new DC.Game({ seed, race: choice.race, bg: choice.bg, diff: choice.diff, name: choice.name.trim() || 'Nameless' }));
     const first = !store.get('skilled', false), then = store.get('helped', false) ? null : () => { store.set('helped', true); help(); };
     store.set('skilled', true); skillWin({ first, then });
   }
@@ -139,7 +141,7 @@
     const p = g.p, r = DC.RACES[p.race], ab = DC.ABILITIES[r.ability], a = g.attackStats(true), foes = g.hostiles().sort((x, y) => cheb(x, p) - cheb(y, p)), spells = g.spells();
     const st = Object.keys(DC.STATUS).filter(k => p.st[k]);
     const stat = (k, v) => h('div', { tip: [DC.STAT_INFO[k]] }, h('b', {}, k), ' ' + v);
-    fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`))),
+    fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`), h('div', { class: 'dim' }, levelName(g.diff)))),
       bar('hp', p.hp, g.maxHp(), 'HP'), bar('mp', p.mp, g.maxMp(), 'MP'), bar('xp', p.xp - DC.xpFor(p.lvl), DC.xpFor(p.lvl + 1) - DC.xpFor(p.lvl), 'XP'),
       h('div', { class: 'stats' }, stat('AC', g.ac()), stat('EV', g.ev()), stat('SH', Math.round(g.blockChance() * 100) + '%'), stat('Str', g.stat('str')), stat('Dex', g.stat('dex')), stat('Int', g.stat('int')), stat('Dmg', Math.round(a.base * a.mult + a.bonus)), stat('Spd', (a.delay / 100).toFixed(2)), stat('Gold', p.gold)),
       p.statPts > 0 && h('div', { class: 'raise' }, 'Raise by 2: ', ['str', 'dex', 'int'].map(k => h('button', { tip: [DC.STAT_INFO[cap(k)]], onclick: () => { g.raiseStat(k); refresh(); } }, DC.PROPS[k]))),
@@ -192,7 +194,7 @@
     const info = h('div', { class: 'info' }, note && h('p', { class: 'gold' }, note), h('p', {}, 'Hover an item to see what it does. Click it or press its letter to use it.'), h('p', {}, 'To drop an item, right-click it or press Shift and its letter.'));
     const doIt = fn => { close(); fn(); after(); };
     const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), tip: () => DC.tip.item(g, it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
-    const use = it => doIt(() => g.use(it));
+    const use = it => it.k === 's_encha' && g.enchantable().length > 1 ? enchantWin(it) : doIt(() => g.use(it));
     // The bag stays open after a drop, unless something happens that the player must see.
     const drop = it => {
       const top = $('.bag').scrollTop, page = $('.win').scrollTop, name = g.itemName(it); g.interrupt = false; doIt(() => g.drop(it));
@@ -201,6 +203,13 @@
     };
     open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring', 'amulet'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
       h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => drop(it))) : 'Empty.')), (k, shift) => { const it = k.length === 1 && p.inv[LET.indexOf(k.toLowerCase())]; if (it) (shift ? drop : use)(it); }, 'wide split');
+  }
+  // The scroll is only used up when a piece is chosen. An unknown scroll shows what it is first.
+  function enchantWin(it) {
+    const g = ui.g, list = g.enchantable(), choose = a => { close(); g.use(it, a); after(); };
+    g.identify(it); after();
+    open('Enchant which armour?', h('div', {}, list.map((a, i) => h('button', { class: 'it' + (a.art ? ' art' : a.ego ? ' ego' : ''), tip: () => DC.tip.item(g, a), onclick: () => choose(a) }, h('kbd', {}, LET[i]), itemIcon(a), h('span', { class: 'grow' }, cap(g.itemName(a))), h('small', {}, `becomes +${a.plus + 1}`))),
+      h('p', { class: 'dim' }, 'Press Esc to keep the scroll for later.')), k => { const a = k.length === 1 && list[LET.indexOf(k)]; if (a) choose(a); });
   }
   function spellWin() {
     const g = ui.g, list = g.spells(), all = Object.entries(DC.SPELLS).filter(([k, s]) => !list.includes(k) && (g.p.skills[s.school] > 0 || !list.length)).slice(0, 8);
@@ -245,7 +254,7 @@
     open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
       h('p', { class: 'god' }, god ? `${god.name}, piety ${Math.floor(p.piety)}. ${god.passive}` : 'You follow no god. Altars can change that.'),
       god && h('ul', {}, [`${god.power} (v, costs 25): ${god.desc}`, `${god.big} (V, needs 70, costs 50): ${god.bigDesc}`, `Likes: ${god.like}`, `Dislikes: ${god.dislike}`].map(t => h('li', {}, t))),
-      p.muts?.length > 0 && h('p', {}, 'Mutations: ' + p.muts.map(k => `${DC.MUTATIONS[k].name} (${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''})`).join(', ') + '.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
+      p.muts?.length > 0 && h('p', {}, 'Mutations: ' + p.muts.map(k => `${DC.MUTATIONS[k].name} (${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''})`).join(', ') + '.'), h('p', { class: 'dim' }, `${levelName(g.diff)}, seed ${g.seed}`)));
   }
   // Nothing is decided until the button is pressed, so reading an altar is free.
   function altarWin() {
@@ -269,14 +278,14 @@
   function mute() { snd.on = !snd.on; store.set('sound', snd.on); }
   function ending() {
     const g = ui.g, p = g.p, win = g.over.win; ui.ended = true; stop(); store.del('save');
-    const rec = { score: g.score(), name: p.name, lvl: p.lvl, who: `${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`, cause: g.over.cause, depth: g.depth, where: DC.placeName(g.place), win };
+    const rec = { score: g.score(), name: p.name, lvl: p.lvl, who: `${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`, cause: g.over.cause, depth: g.depth, where: DC.placeName(g.place), diff: g.diff, win };
     store.set('scores', [...store.get('scores', []), rec].sort((a, b) => b.score - a.score).slice(0, 20));
     if (win) snd.cue('art'); else [220, 185, 147, 98].forEach((n, i) => snd.play(n, 0.5, 'sawtooth', 0.05, 0.9, i * 0.22));
     const kills = Object.entries(g.killed).sort((a, b) => b[1] - a[1]).slice(0, 10), top = Object.entries(p.skills).filter(s => s[1]).sort((a, b) => b[1] - a[1]).slice(0, 5), unk = p.inv.filter(i => i.k === 'p_heal').reduce((a, i) => a + i.n, 0);
     setTimeout(() => {
       if (ui.g !== g) return;
       const m = open(win ? 'The dawn is yours' : 'You have died', h('div', { class: 'end' }, h('div', { class: 'endpic' }, win ? icon('i_orb', '', 'portrait') : icon(DC.RACES[p.race].spr, 'grayscale(1)', 'portrait')), h('p', { class: win ? 'good' : 'bad' }, `${p.name} the ${rec.who} ${g.over.cause} on ${DC.placeName(g.place)}, turn ${g.turn}.`), h('p', { class: 'score' }, `Score ${rec.score}`),
-        h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', { tip: [[cap(DC.MONSTERS[k].name), 'head'], `You killed ${n}.`] }, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `Seed ${g.seed}`),
+        h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', { tip: [[cap(DC.MONSTERS[k].name), 'head'], `You killed ${n}.`] }, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `${levelName(g.diff)}, seed ${g.seed}`),
         h('div', { class: 'row' }, h('button', { onclick: () => { ui.ended = false; title(); } }, 'Title'), h('button', { class: 'go', onclick: () => { ui.ended = false; creation(); } }, 'Try again'))));
       m.dismiss = false; m.el.querySelector('.x').remove();
     }, 900);

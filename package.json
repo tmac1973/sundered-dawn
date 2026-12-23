@@ -7,6 +7,8 @@
     "sprites": "node tools/pack-sprites.mjs",
     "balance": "node tools/bot.mjs 3",
     "balance:check": "node tools/bot.mjs 8 --check",
+    "balance:standard": "node tools/bot.mjs 8 --check --diff=standard",
+    "balance:hard": "node tools/bot.mjs 8 --check --diff=hard",
     "balance:deep": "node tools/bot.mjs --deep --check",
     "balance:wide": "node tools/bot.mjs --wide",
     "balance:gods": "node tools/bot.mjs --gods",

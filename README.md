@@ -9,7 +9,8 @@ branches below, take the Orb from floor 15, and get it out again. Death is perma
 Open `index.html` in a browser. There is nothing to install or build. Press `?` in the game for the keys;
 `o` explores, `Tab` attacks, `>` goes down, `D` lists the places you know and takes you there. The game saves itself in the browser as you play.
 
-Every new game has a new dungeon. Type a seed on the character screen to replay one.
+Every new game has a new dungeon. Type a seed on the character screen to replay one. Choose Easy, Standard or Hard
+there too. The floors keep their shape on every level, but the monsters and the treasure differ.
 
 ## Code
 
@@ -41,9 +42,13 @@ look at the pictures in `assets/candidates/`, choose one with `npm run gen -- --
 | --- | --- |
 | `npm run balance` | 240 new games. Where do they end? |
 | `npm run balance:check` | 640 new games. Fails if floors 1-10 leave the agreed range |
+| `npm run balance:standard`, `balance:hard` | The same for the harder levels, with a bot that dodges marked areas |
 | `npm run balance:deep` | 240 strong characters that start on floor 11. Fails if more than 10% or fewer than 2% escape |
 | `npm run balance:wide` | Every background with every race, from floor 11 |
 | `npm run balance:gods` | 60 games for each god, from floor 11 |
 
+Add `-- --diff=standard` or `-- --diff=hard` to the other commands to measure another level.
+
 The last results are in `plan/the-sundered-deep/balance.md`. Difficulty is set by `hpScale` and `dmgScale` at the
 top of `src/game.js`, and below floor 10 by `DC.statsFor` in `src/uniques.js`.
+What Standard and Hard change is in `DC.DIFFICULTY` in `src/data.js`.

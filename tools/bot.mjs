@@ -1,5 +1,5 @@
 // A competent but unimaginative player, for balance runs and for shaking out crashes.
-// Usage: node tools/bot.mjs [games per combo] [--check] [--new, for the two newest backgrounds] [--deep, for floors 11 and below]
+// Usage: node tools/bot.mjs [games per combo] [--check] [--new, for the two newest backgrounds] [--deep, for floors 11 and below] [--diff=easy|standard|hard] [--dodge]
 import './load.mjs';
 import './fixture.mjs';
 const DC = globalThis.DC, { cheb, idx } = DC;
@@ -19,7 +19,7 @@ export const value = (g, it) => {
 };
 
 DC.botValue = value;
-const memory = new WeakMap();
+const memory = new WeakMap(), careful = new WeakSet();
 // The first step to the nearest tile that nothing is about to strike.
 function safeStep(g) {
   const p = g.p, W = DC.W, hot = new Set(g.telegraphs.flatMap(t => t.mine ? [] : t.cells.map(([a, b]) => idx(a, b)))), s = idx(p.x, p.y), from = new Map([[s, -1]]), q = [s];
@@ -86,7 +86,7 @@ export function botTurn(g) {
   const doom = g.telegraphs.find(t => t.cells.some(([a, b]) => a === p.x && b === p.y));
   if (doom && !p.st.bulwark && !p.st.root) {
     // Floors 1 to 10 keep the simpler dodge below: their goals were set with it, and it is the yardstick for every later change.
-    const s = g.depth > 10 && safeStep(g); if (s && g.move(...s)) return;
+    const s = (g.depth > 10 || careful.has(g)) && safeStep(g); if (s && g.move(...s)) return;
     const o = DC.DIRS.map(([a, b]) => [a, b, cheb({ x: p.x + a, y: p.y + b }, doom)]).filter(([a, b]) => DC.walkable(g.tile(p.x + a, p.y + b)) && !g.monAt(p.x + a, p.y + b)).sort((a, b) => b[2] - a[2])[0];
     if (o && g.move(o[0], o[1])) return;
   }
@@ -129,6 +129,7 @@ export function botTurn(g) {
     const at = known.filter(k => DC.SPELLS[k].target !== 'self' && use(k) && !(DC.SPELLS[k].target === 'ball' && cheb(m, p) <= DC.SPELLS[k].rad)).sort((a, b) => DC.SPELLS[b].tier - DC.SPELLS[a].tier);
     if (at.length && p.skills.spellcasting >= 2) { const big = awake.length > 1 || g.def(m).hd > 5; if (g.cast(big ? at[0] : at[at.length - 1], m.x, m.y)) return; }
     if (g.autofight()) return;
+    const wall = foes.find(o => cheb(o, p) === 1); if (wall && wall !== m && g.move(wall.x - p.x, wall.y - p.y)) return; // a sleeper blocks the corridor
     return g.wait();
   }
   if (hp < 0.75 || (p.skills.spellcasting >= 3 && p.mp < g.maxMp() * 0.7) || p.st.pois) { const t = g.turn; g.rest(); if (g.turn > t) return; }
@@ -167,8 +168,9 @@ export function botTurn(g) {
 }
 
 // until: the place where the run counts as finished, for runs that measure only the upper floors.
-export function play({ until, fixture, ...opts }, maxSteps = 42000) {
-  const g = fixture ? DC.fixture(opts) : new DC.Game(opts);
+// dodge: get out of marked areas on floors 1-10 too, as a careful person does.
+export function play({ until, fixture, dodge, ...opts }, maxSteps = 42000) {
+  const g = fixture ? DC.fixture(opts) : new DC.Game(opts); if (dodge) careful.add(g);
   let n = 0;
   while (!g.over && g.place !== until && n++ < maxSteps) { botTurn(g); g.fx.length = 0; }
   return g;
@@ -189,7 +191,9 @@ function runJob(job) {
   return { ...job, stuck: !g.over && g.place !== job.until, orb: g.quest.orb, runes: g.quest.runes.length, boss: g.quest.boss, god: g.p.god, win: !!g.over?.win, cause: g.over?.cause, place: g.place, depth: g.depth, deepest: Math.max(...Object.keys(g.levels).map(p => DC.dangerOf(g.plan, p))), lvl: g.p.lvl, turn: g.turn, lich: !!g.lichDead, main: Math.max(...Object.keys(g.levels).filter(p => p.startsWith('main:')).map(p => +p.slice(5))), styles: Object.values(g.levels).map(l => l.style), style: g.lv.style };
 }
 // Plays jobs on several cores. Results come back in job order, so runs are repeatable.
+const flag = (name, or) => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1] ?? or;
 export async function playAll(jobs) {
+  jobs = jobs.map(j => ({ diff: flag('diff', 'easy'), dodge: process.argv.includes('--dodge') || flag('diff', 'easy') !== 'easy', ...j }));
   const { Worker } = await import('node:worker_threads'), os = await import('node:os');
   const n = Math.max(1, Math.min(8, os.availableParallelism() >> 1)), out = new Array(jobs.length); let next = 0;
   await Promise.all(Array.from({ length: n }, () => new Promise((ok, bad) => {
@@ -200,7 +204,9 @@ export async function playAll(jobs) {
   return out;
 }
 // Strong characters that start on floor 11, to measure the Deep on its own.
-const DEEP_GOAL = [2, 10];
+const DEEP_GOAL = { easy: [2, 10], standard: [2, 8], hard: [0.4, 4] };
+// Reached floor 10, killed Vorthas. Easy is measured without --dodge, as it always was; the others with it.
+const GOAL = { easy: [40, 55, 3, 10], standard: [22, 40, 7, 18], hard: [12, 28, 2, 8] };
 export function deepJobs(n = 20) {
   const jobs = [], bgs = [...CORE_BG, ...NEW_BG], gods = Object.keys(DC.GODS); let i = 0;
   for (let s = 0; s < n; s++) for (const bg of bgs) { jobs.push({ fixture: true, bg, race: CORE_RACE[(i + s) % CORE_RACE.length], god: gods[(i * 3 + s) % gods.length], seed: 5000 + i }); i++; }
@@ -231,6 +237,7 @@ export function report(rs) {
 const { isMainThread, parentPort, workerData } = await import('node:worker_threads');
 if (!isMainThread && workerData === 'bot') parentPort.on('message', ([i, job]) => { try { parentPort.postMessage([i, runJob(job)]); } catch (e) { e.message += ` in ${JSON.stringify(job)}`; throw e; } });
 else if (process.argv[1]?.endsWith('bot.mjs')) {
+  const level = flag('diff', 'easy');
   if (process.argv.includes('--wide') || process.argv.includes('--gods')) {
     const n = +process.argv.slice(2).find(a => /^\d+$/.test(a)), rs = await playAll(process.argv.includes('--wide') ? wideJobs(n || 3) : godJobs(n || 60)); report(rs);
     const by = key => Object.entries(Object.groupBy(rs, r => r[key])).map(([k, a]) => `${k} ${a.filter(r => r.win).length}/${a.length}`).join('  '), side = rs.filter(r => r.cause && !r.win && !r.place.startsWith('main'));
@@ -240,13 +247,13 @@ else if (process.argv[1]?.endsWith('bot.mjs')) {
   if (process.argv.includes('--deep')) {
     const rs = await playAll(deepJobs(+process.argv.slice(2).find(a => /^\d+$/.test(a)) || 20)); report(rs);
     const won = (100 * rs.filter(r => r.win).length) / rs.length, orb = (100 * rs.filter(r => r.orb).length) / rs.length;
-    console.log(`Deep: reached`, [12, 13, 14, 15].map(n => `${n}: ${((100 * rs.filter(r => r.main >= n).length) / rs.length).toFixed(0)}%`).join('  '), ` runes: ${(rs.reduce((a, r) => a + r.runes, 0) / rs.length).toFixed(2)}  took the Orb: ${orb.toFixed(1)}%  escaped: ${won.toFixed(1)}% (goal ${DEEP_GOAL.join('-')})`);
-    if (process.argv.includes('--check') && (won < DEEP_GOAL[0] || won > DEEP_GOAL[1] || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
+    console.log(`Deep: reached`, [12, 13, 14, 15].map(n => `${n}: ${((100 * rs.filter(r => r.main >= n).length) / rs.length).toFixed(0)}%`).join('  '), ` runes: ${(rs.reduce((a, r) => a + r.runes, 0) / rs.length).toFixed(2)}  took the Orb: ${orb.toFixed(1)}%  escaped: ${won.toFixed(1)}% (goal ${DEEP_GOAL[level].join('-')})`);
+    if (process.argv.includes('--check') && (won < DEEP_GOAL[level][0] || won > DEEP_GOAL[level][1] || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
     process.exit();
   }
   const check = process.argv.includes('--check'), n = +process.argv.slice(2).find(a => /^\d+$/.test(a)) || 3;
   const fresh = process.argv.includes('--new'), rs = await playAll(coreJobs(n, fresh ? NEW_BG : CORE_BG)); report(rs);
   const pct = f => (100 * rs.filter(f).length) / rs.length, deep = pct(r => r.deepest >= 10), lich = pct(r => r.lich);
-  console.log(`reached floor 10: ${deep.toFixed(1)}% (goal 40-55)   killed Vorthas: ${lich.toFixed(1)}% (goal 3-10)`);
-  if (check && (deep < 40 || deep > 55 || lich < 3 || lich > 10 || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
+  console.log(`reached floor 10: ${deep.toFixed(1)}% (goal ${GOAL[level].slice(0, 2).join('-')})   killed Vorthas: ${lich.toFixed(1)}% (goal ${GOAL[level].slice(2).join('-')})`);
+  if (check && (deep < GOAL[level][0] || deep > GOAL[level][1] || lich < GOAL[level][2] || lich > GOAL[level][3] || rs.some(r => r.stuck))) { console.error('Outside the agreed range.'); process.exitCode = 1; }
 }

@@ -137,7 +137,7 @@
     s_tele: { cat: 'scroll', name: 'teleportation', freq: 22, good: 1, desc: 'Moves you far away on this level.' },
     s_blink: { cat: 'scroll', name: 'blinking', freq: 14, good: 1, desc: 'Hops you a short way out of danger.' },
     s_enchw: { cat: 'scroll', name: 'enchant weapon', freq: 16, good: 1, desc: '+1 to your wielded weapon.' },
-    s_encha: { cat: 'scroll', name: 'enchant armour', freq: 16, good: 1, desc: '+1 to a random worn piece of armour.' },
+    s_encha: { cat: 'scroll', name: 'enchant armour', freq: 16, good: 1, desc: '+1 to a piece of armour that you wear. You choose which.' },
     s_map: { cat: 'scroll', name: 'magic mapping', freq: 12, good: 1, desc: 'Reveals the level.' },
     s_fear: { cat: 'scroll', name: 'fear', freq: 10, good: 1, desc: 'Everything that sees you flees.' },
     s_acq: { cat: 'scroll', name: 'acquirement', freq: 4, good: 1, desc: 'Drops an artifact at your feet.' },
@@ -274,6 +274,16 @@
   // A place is one floor of one branch, written 'branch:floor'. danger is what sets monsters and loot there.
   DC.PLACES = { main: { name: 'the dungeon', floors: 10, theme: n => DC.THEMES.find(t => t.levels?.includes(n)), danger: (plan, n) => n } };
   DC.splitPlace = place => { const [branch, n] = place.split(':'); return [branch, +n]; };
+  // How hard the dungeon is. Each number is the full effect; floors 1 and 2 are the same for all, and it grows from there to floor 8.
+  // Below floor 10 half of it counts, because the monsters there are already near the limit of what a person can take.
+  // mobs: how many more monsters (each gives that much less experience, so more monsters do not mean a stronger player). asleep: the share that sleeps.
+  // hp, dmg: monster health and damage. relic: how often a named monster leaves an artifact. less: how many fewer potions or scrolls, and pieces of gear, lie on a floor.
+  DC.DIFFICULTY = {
+    easy: { name: 'Easy', mobs: 1, asleep: 0.65, hp: 1, dmg: 1, relic: 1, less: 0, blurb: 'Plenty of treasure. Every named monster carries an artifact. Floors are quiet.' },
+    standard: { name: 'Standard', mobs: 1.2, asleep: 0.55, hp: 1.1, dmg: 1.12, relic: 0.4, less: 1, blurb: 'The way it is meant to be played. More monsters, and more of them awake. Less treasure.' },
+    hard: { name: 'Hard', mobs: 1.3, asleep: 0.45, hp: 1.25, dmg: 1.3, relic: 0.4, less: 1, blurb: 'Monsters are much stronger, and few of them sleep. The first floors are gentle. The rest are not.' },
+  };
+  DC.harsh = (diff, key, depth) => { const easy = DC.DIFFICULTY.easy[key]; return easy + (DC.DIFFICULTY[diff][key] - easy) * (depth > 10 ? 0.5 : Math.max(0, Math.min(1, (depth - 2) / 6))); };
   DC.themeFor = place => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].theme(n); };
   DC.dangerOf = (plan, place) => { const [b, n] = DC.splitPlace(place); return DC.PLACES[b].danger(plan, n); };
   DC.isThrone = place => place === 'main:10';

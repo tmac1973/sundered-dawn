@@ -28,6 +28,7 @@ nav { display: grid; gap: 8px; width: 320px; } .big { padding: 12px 16px; font-s
 .pic { width: 96px; height: 96px; } .pic.small { width: 48px; height: 48px; } .portrait { width: 128px; height: 128px; }
 #create aside { background: var(--panel); border: 1px solid var(--line); padding: 16px; } #create aside p { margin: 7px 0; white-space: pre-wrap; } #create label { display: block; margin-top: 6px; }
 
+.levels { display: flex; gap: 6px; } .levels button { flex: 1; } .levels .sel { border-color: var(--gold); background: #3a2d1a; }
 #play { height: 100vh; display: grid; grid-template: minmax(0, 1fr) 150px / minmax(0, 1fr) 290px; }
 #stage { position: relative; min-width: 0; min-height: 0; } #map { position: absolute; width: 100%; height: 100%; cursor: crosshair; }
 #place { position: absolute; left: 12px; top: 8px; color: var(--gold); text-shadow: 0 0 4px #000, 0 1px 2px #000; pointer-events: none; }
