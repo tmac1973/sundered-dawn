@@ -81,10 +81,12 @@
   // ---- modal windows ----
   function open(title, body, onKey, cls = '') {
     close(); stop();
-    const el = h('div', { class: 'shade', onclick: e => e.target === el && ui.modal?.dismiss !== false && close() }, h('section', { class: 'win ' + cls, role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'x', onclick: close, 'aria-label': 'Close' }, '×')), body));
+    const el = h('div', { class: 'shade', onclick: e => e.target === el && ui.modal?.dismiss !== false && leave() }, h('section', { class: 'win ' + cls, role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'x', onclick: leave, 'aria-label': 'Close' }, '×')), body));
     document.body.append(el); ui.modal = { el, onKey };
     return ui.modal;
   }
+  // The player closes a window. Some windows have another one waiting behind them.
+  function leave() { const next = ui.modal?.then; close(); next?.(); }
   function close() { ui.modal?.el.remove(); ui.modal = null; hideHint(); }
 
   // ---- title and character creation ----
@@ -123,7 +125,8 @@
     const s = $('#seed').value.trim(), seed = s ? (/^\d+$/.test(s) ? Number(s) % 4294967296 : DC.hashSeed(s)) : (Math.random() * 1e9) | 0;
     store.set('race', choice.race); store.set('bg', choice.bg);
     begin(new DC.Game({ seed, race: choice.race, bg: choice.bg, name: choice.name.trim() || 'Nameless' }));
-    if (!store.get('helped', false)) { store.set('helped', true); help(); }
+    const first = !store.get('skilled', false), then = store.get('helped', false) ? null : () => { store.set('helped', true); help(); };
+    store.set('skilled', true); skillWin({ first, then });
   }
   function resume(json) { try { begin(DC.Game.load(json)); } catch (e) { console.error(e); if (!(e instanceof DC.OldSave)) store.del('save'); title(); } }
   function begin(g) { stop(); close(); ui.ended = false; ui.target = null; ui.g = g; ui.logged = Math.max(0, g.log.length - 8); fill($('#log')); view.reset(); show('#play'); hintSync(); refresh(); }
@@ -198,10 +201,17 @@
     const row = (k, i) => { const s = DC.SPELLS[k]; return h('button', { tip: () => DC.tip.spell(g, k), class: `it sp ${s.school}`, onclick: () => { close(); castSpell(k); } }, h('kbd', {}, LET[i]), h('b', {}, s.name), h('span', { class: 'grow' }, s.desc), h('small', {}, `${s.mp}mp, fail ${g.failChance(k)}%`)); };
     open('Spells', h('div', {}, list.length ? list.map(row) : h('p', {}, 'You know no spells. Find a tome to begin a school of magic.'), all.length ? h('h3', {}, 'Not yet learned') : null, all.map(([k, s]) => h('div', { class: 'it none', tip: () => DC.tip.spell(g, k) }, `${s.name}: ${DC.SKILLS[s.school]} ${DC.TIER_SKILL[s.tier]}. ${s.desc}`))), k => { const i = LET.indexOf(k); if (k.length === 1 && list[i]) { close(); castSpell(list[i]); } });
   }
-  function skillWin() {
+  // `start` is set when a new game opens it: { first: true } also explains skills, once per browser.
+  function skillWin(start) {
     const g = ui.g, p = g.p;
-    const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { tip: () => DC.tip.skill(g, k), class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; skillWin(); } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
-    open('Skills', h('div', {}, h('p', { class: 'dim' }, 'XP goes to the skills you use. Click to focus a skill (it trains even unused), again to switch it off.'), h('div', { class: 'two' }, Object.keys(DC.SKILLS).map(row))), null, 'wide');
+    const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { tip: () => DC.tip.skill(g, k), class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; const top = $('.win').scrollTop; skillWin(start); $('.win').scrollTop = top; } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
+    const began = Object.entries(DC.BACKGROUNDS[p.bg].skills).sort((a, b) => b[1] - a[1]).map(([k]) => DC.SKILLS[k]).join(', '), n = Object.values(p.focus).filter(f => f === 'on').length;
+    const m = open(start ? 'Choose your focus' : 'Skills', h('div', {},
+      start?.first && h('div', { class: 'info' }, h('p', {}, 'You get experience from kills. It turns into skill levels, and skills make you stronger: they decide how hard you hit, how well you dodge and which spells you know.'), h('p', {}, 'By itself, experience goes to the skills you use. A focused skill gets a larger share, even when you do not use it. A skill that is off gets nothing.'), h('p', {}, 'Two or three focused skills are a good start. More than that spreads you thin. You can change this at any time with m.')),
+      start && h('p', { class: 'gold' }, `Pick the skills you want to grow first. A ${DC.BACKGROUNDS[p.bg].name} starts with ${began}.`),
+      h('p', { class: 'dim' }, 'Click a skill to focus it, again to switch it off, and again for auto. Hover it to see what it does.'), h('div', { class: 'two' }, Object.keys(DC.SKILLS).map(row)),
+      start && h('div', { class: 'row' }, h('button', { class: 'go', onclick: leave }, h('kbd', {}, 'Enter'), n ? `Begin with ${n} focused` : 'Begin without a focus'))), start ? k => k === 'Enter' && leave() : null, 'wide');
+    m.then = start?.then;
   }
   // Goes to another place floor by floor. Stops when something comes into view.
   function goPlace(place) {
@@ -345,7 +355,7 @@
   }
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (ui.modal) { if (e.key === 'Escape' && ui.modal.dismiss !== false) { e.preventDefault(); close(); } else if (ui.modal.onKey && e.key !== 'Tab') ui.modal.onKey(e.key); return; }
+    if (ui.modal) { if (e.key === 'Escape' && ui.modal.dismiss !== false) { e.preventDefault(); leave(); } else if (ui.modal.onKey && e.key !== 'Tab') { if (e.key === 'Enter' && document.activeElement?.closest?.('.win button')) return; ui.modal.onKey(e.key); } return; }
     if (!ui.g || $('#play').hidden) return;
     const mv = e.code.startsWith('Numpad') ? PAD[e.code] : MOVES[e.key];
     if (ui.target) {

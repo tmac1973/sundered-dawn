@@ -69,5 +69,5 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
 .places .it { display: flex; gap: 8px; align-items: baseline; width: 100%; } .places .it small { margin-left: auto; text-align: right; }
 
 #hint { position: fixed; left: 0; top: 0; z-index: 20; width: max-content; max-width: min(360px, calc(100vw - 12px)); padding: 8px 12px; background: #0b0910f5; border: 1px solid var(--gold); box-shadow: 0 6px 24px #000; font-size: 13px; pointer-events: none; visibility: hidden; } #hint.on { visibility: visible; }
-#hint p, .see p { margin: 0 0 3px; } #hint .head, .see .head { color: var(--gold); font-weight: bold; } #hint .head:not(:first-child), .see .head:not(:first-child) { margin-top: 10px; } #hint .head.bad { color: var(--bad); } #hint .rule, .see .rule { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); color: var(--dim); }
+.info p { margin: 0 0 6px; } #hint p, .see p { margin: 0 0 3px; } #hint .head, .see .head { color: var(--gold); font-weight: bold; } #hint .head:not(:first-child), .see .head:not(:first-child) { margin-top: 10px; } #hint .head.bad { color: var(--bad); } #hint .rule, .see .rule { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); color: var(--dim); }
 .has { text-decoration: underline dotted var(--dim); text-underline-offset: 3px; cursor: help; }
