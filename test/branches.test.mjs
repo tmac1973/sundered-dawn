@@ -49,7 +49,7 @@ test('every branch vault turns up', () => {
 });
 test('every fixed artifact can be made, named, read and worn', () => {
   for (const id of LIVE) assert.equal(Object.values(DC.ARTIFACTS).filter(a => a.branch === id).length, 3);
-  for (const k in DC.ARTIFACTS) { const g = arena(), it = g.makeArt(k); assert.ok(DC.ITEMS[it.k], k); assert.match(g.itemName(it), new RegExp(DC.ARTIFACTS[k].art)); assert.ok(g.itemInfo(it).length); g.p.equip = {}; g.p.inv = [it]; assert.ok(g.equip(it)); assert.ok(g.worn(k)); for (const s in it.props || {}) assert.ok(DC.PROPS[s], s); }
+  for (const k in DC.ARTIFACTS) { const g = arena(), it = g.makeArt(k); assert.ok(DC.ITEMS[it.k], k); assert.match(g.itemName(it), new RegExp(DC.ARTIFACTS[k].art)); assert.ok(DC.itemLines(g, it).length); g.p.equip = {}; g.p.inv = [it]; assert.ok(g.equip(it)); assert.ok(g.worn(k)); for (const s in it.props || {}) assert.ok(DC.PROPS[s], s); }
 });
 test('a step on ice slides until something stops it', () => {
   const g = arena(); for (let x = 31; x < 36; x++) g.lv.t[idx(x, 20)] = T.ICE; g.move(1, 0); assert.equal(g.p.x, 36, 'slides to the first dry tile');

@@ -27,6 +27,7 @@ Every new game has a new dungeon. Type a seed on the character screen to replay 
 | `src/vaults.js` | 30 small hand-made maps that are stamped into random floors |
 | `src/game.js` | The rules. No drawing or input, so it runs in Node |
 | `src/tiles.js` | Draws every floor, wall, door and liquid tile in code; recolours sprites |
+| `src/tips.js` | What the tooltips say, and what a piece of gear would change |
 | `src/view.js`, `src/ui.js` | The map and effects; screens, keys, mouse, sound, saving |
 | `src/sprites.js` | Generated from `assets/sprites/`. Run `npm run sprites` after changing a PNG |
 

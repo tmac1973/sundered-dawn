@@ -54,7 +54,7 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
 .win { background: var(--panel); border: 1px solid var(--gold); width: min(620px, 100%); max-height: 92vh; overflow: auto; padding: 16px 20px; box-shadow: 0 10px 50px #000; } .win.wide { width: min(980px, 100%); }
 .win header { display: flex; justify-content: space-between; align-items: start; } .x { border: 0; background: none; font-size: 24px; line-height: 1; padding: 0 6px; }
 .it { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 3px; padding: 4px 8px; min-height: 34px; } .grow { flex: 1; } .none { color: var(--dim); border: 1px dashed var(--line); } .art { color: #ffd75a; } .ego { color: #9fd0ff; }
-.inv { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .info { margin-top: 10px; padding: 10px; background: #0b0910; min-height: 130px; font-size: 13px; }
+.inv { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .info { margin-top: 10px; padding: 10px; background: #0b0910; font-size: 13px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; } .sk b { width: 24px; color: var(--gold); } .foc { border-color: var(--good); } .offed { opacity: .45; }
 .altar { display: flex; gap: 18px; } .altar p { margin: 0 0 8px; } button:disabled { opacity: .5; cursor: default; }
 .keys td { padding: 2px 14px 2px 0; vertical-align: top; } .menu { display: grid; gap: 8px; } .danger { border-color: #7a2d2d; color: var(--bad); }
@@ -67,3 +67,7 @@ footer { background: var(--panel); border-top: 1px solid var(--line); display: f
 
 #place.flee { color: #ff7a5c; font-weight: bold; animation: flee 0.8s infinite alternate; } @keyframes flee { to { color: #ffd24a; } }
 .places .it { display: flex; gap: 8px; align-items: baseline; width: 100%; } .places .it small { margin-left: auto; text-align: right; }
+
+#hint { position: fixed; left: 0; top: 0; z-index: 20; width: max-content; max-width: min(360px, calc(100vw - 12px)); padding: 8px 12px; background: #0b0910f5; border: 1px solid var(--gold); box-shadow: 0 6px 24px #000; font-size: 13px; pointer-events: none; visibility: hidden; } #hint.on { visibility: visible; }
+#hint p, .see p { margin: 0 0 3px; } #hint .head, .see .head { color: var(--gold); font-weight: bold; } #hint .head:not(:first-child), .see .head:not(:first-child) { margin-top: 10px; } #hint .head.bad { color: var(--bad); } #hint .rule, .see .rule { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); color: var(--dim); }
+.has { text-decoration: underline dotted var(--dim); text-underline-offset: 3px; cursor: help; }

@@ -218,22 +218,6 @@
       const pre = it.brand && !brand ? DC.BRANDS[it.brand].name + ' ' : '';
       return `${JEWEL.includes(d.slot) ? '' : `+${it.plus} `}${pre}${d.name}${brand}${it.ego ? ' ' + it.ego : ''}`;
     }
-    itemInfo(it) {
-      const d = DC.ITEMS[it.k], out = [];
-      if (d.cat === 'potion' || d.cat === 'scroll') return [this.known[it.k] ? d.desc : 'You do not know what this does yet.'];
-      if (it.fix) out.push(`${cap(d.name)}. ${DC.ARTIFACTS[it.fix].desc}`);
-      if (d.desc) out.push(d.desc);
-      if (it.am) out.push(DC.AMULETS[it.am].desc);
-      if (d.slot === 'weapon') {
-        out.push(`${DC.SKILLS[d.skill]}, damage ${d.dmg}, speed ${d.delay}%, accuracy +${d.hit}${d.hands === 2 ? ', two-handed' : ''}${d.range ? `, range ${d.range}` : ''}`);
-        out.push({ axes: 'Hits every adjacent enemy.', maces: 'May stun.', long: 'Ripostes when enemies miss.', short: 'Deadly against the sleeping.', staves: 'Boosts spells.', bows: 'Weak in melee.', polearms: 'Hits from 2 tiles away.', throwing: 'Throw it, or fight with it. It always comes back.' }[d.skill]);
-      } else if (d.slot === 'shield') out.push(`Shield strength ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
-      else if (d.slot && !JEWEL.includes(d.slot)) out.push(`AC ${d.ac}${d.enc ? `, encumbrance ${d.enc}` : ''}`);
-      if (it.brand) out.push(`${cap(DC.BRANDS[it.brand].name)}: ${DC.BRANDS[it.brand].desc}`);
-      const props = { ...d.props }; for (const [k, v] of Object.entries(it.props || {})) props[k] = (props[k] || 0) + v;
-      for (const [k, v] of Object.entries(props)) out.push(`${DC.PROPS[k]} ${v > 0 ? '+' : ''}${v}`);
-      return out;
-    }
     // Drops land where the player can walk to them.
     dropAt(x, y, item) {
       const bad = t => !walkable(t) || t === T.LAVA || t === T.ICE; // nobody can stop on ice to pick things up

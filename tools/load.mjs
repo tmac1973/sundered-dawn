@@ -11,3 +11,4 @@ import '../src/deep.js';
 import '../src/branchmaps.js';
 import '../src/branches.js';
 import '../src/game.js';
+import '../src/tips.js';

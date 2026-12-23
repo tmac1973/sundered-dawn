@@ -2,9 +2,10 @@
 (() => {
   const DC = globalThis.DC, { W, T, idx, cheb, cap } = DC;
   const $ = s => document.querySelector(s);
+  const tips = new WeakMap(); // element -> tip lines, or a function that gives them
   const h = (tag, props = {}, ...kids) => {
     const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
+    for (const [k, v] of Object.entries(props)) if (k === 'tip') { if (v) tips.set(e, v); } else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
     e.append(...kids.flat(9).filter(k => k != null && k !== false)); return e;
   };
   const fill = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false && k !== ''));
@@ -36,6 +37,47 @@
   const ui = (DC.ui = { g: null, modal: null, auto: null, target: null, logged: 0, snd });
   let view;
 
+  // ---- tooltips ----
+  // One box for the whole page. It follows the mouse, or sits beside whatever the keyboard has reached.
+  const hint = { el: h('div', { id: 'hint', role: 'tooltip' }), owner: null, tile: null, timer: 0, x: -1, y: -1 };
+  const tipOwner = e => { while (e && !tips.has(e)) e = e.parentElement; return e; };
+  function showHint(lines, x, y) {
+    if (!lines?.length) return hideHint();
+    fill(hint.el, lines.map(l => (Array.isArray(l) ? h('p', { class: l[1] }, l[0]) : h('p', {}, l)))); hint.el.classList.add('on'); placeHint(x, y);
+  }
+  function placeHint(x, y) {
+    const r = hint.el.getBoundingClientRect(), gap = 16, left = x + gap + r.width > innerWidth - 6 ? x - gap - r.width : x + gap, top = y + gap + r.height > innerHeight - 6 && y - gap - r.height > 6 ? y - gap - r.height : y + gap;
+    hint.el.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, left)) + 'px'; hint.el.style.top = Math.max(6, Math.min(innerHeight - r.height - 6, top)) + 'px';
+  }
+  function hideHint() { clearTimeout(hint.timer); hint.owner = hint.tile = null; hint.el.classList.remove('on'); }
+  function hintFor(e, x, y) { const o = tipOwner(e); if (!o) { if (hint.owner) hideHint(); return; } if (o === hint.owner) return placeHint(x, y); clearTimeout(hint.timer); hint.tile = null; hint.owner = o; const t = tips.get(o); showHint(typeof t === 'function' ? t() : t, x, y); }
+  // The page redraws itself after each turn, so look again at what lies under the mouse.
+  function hintSync() { if (hint.tile != null) hideHint(); if (hint.owner && (!hint.owner.isConnected || hint.owner.closest('[hidden]'))) { hint.owner = null; hint.el.classList.remove('on'); if (hint.x >= 0) hintFor(document.elementFromPoint(hint.x, hint.y), hint.x, hint.y); } }
+  function hintBoot() {
+    document.body.append(hint.el);
+    addEventListener('mousemove', e => { hint.x = e.clientX; hint.y = e.clientY; if (e.target.id !== 'map') hintFor(e.target, e.clientX, e.clientY); });
+    document.addEventListener('mouseleave', () => { hint.x = -1; hideHint(); });
+    addEventListener('focusin', e => { if (e.target.matches(':focus-visible') && tipOwner(e.target)) { const r = e.target.getBoundingClientRect(); hintFor(e.target, r.right, r.top - 16); } });
+    addEventListener('focusout', () => { if (hint.owner) hideHint(); });
+  }
+  // The map waits a moment first, so the box does not get in the way of a moving mouse.
+  function hintTile(x, y, e) {
+    const i = idx(x, y); if (hint.tile === i) { hint.x = e.clientX; hint.y = e.clientY; if (hint.el.classList.contains('on')) placeHint(e.clientX, e.clientY); return; }
+    hideHint(); hint.tile = i;
+    hint.timer = setTimeout(() => { if (hint.tile === i && ui.g && !ui.modal && !ui.target && !ui.auto) { const t = tileTip(x, y); if (t.length) { showHint(t, hint.x, hint.y); $('#tip').textContent = ''; } } }, 220);
+  }
+  function tileTip(x, y) {
+    const g = ui.g, i = idx(x, y); if (x < 0 || y < 0 || x >= W || y >= DC.H || !g.lv.seen[i]) return [];
+    const m = g.vis[i] && lookAt(x, y), items = g.lv.items.filter(o => o.x === x && o.y === y), out = m && !m.hidden ? monTip(m) : [];
+    for (const o of items) out.push(...DC.tip.item(g, o.item));
+    if (!m && !items.length && g.lv.t[i] === T.ALTAR) return [...DC.tip.god(g.lv.altars[i]), ['Stand on the altar to worship.', 'dim']];
+    return out;
+  }
+  function monTip(m) {
+    const g = ui.g, d = g.def(m), [name, ...rest] = describeMon(m).split(/(?<=\.) /), mood = m.ally ? '' : d.inert ? '' : m.st.stun ? 'Stunned. It cannot act, and your hits do far more.' : m.state === 'sleep' ? 'Asleep. Your first hit does far more damage.' : m.st.fear || m.state === 'flee' ? 'Running away.' : m.state === 'wander' ? 'It has not noticed you.' : `Hunting you. For your level: ${danger(m)}.`;
+    return [[name, d.lethal ? 'head bad' : 'head'], ...(mood ? [[mood, d.lethal ? 'bad' : 'gold']] : []), rest.join(' ')];
+  }
+
   // ---- modal windows ----
   function open(title, body, onKey, cls = '') {
     close(); stop();
@@ -43,7 +85,7 @@
     document.body.append(el); ui.modal = { el, onKey };
     return ui.modal;
   }
-  function close() { ui.modal?.el.remove(); ui.modal = null; }
+  function close() { ui.modal?.el.remove(); ui.modal = null; hideHint(); }
 
   // ---- title and character creation ----
   const ADJ = ['Bran', 'Isolde', 'Mirk', 'Tamsin', 'Orrin', 'Vesper', 'Hob', 'Ysolt', 'Garrick', 'Nettle', 'Quill', 'Sable', 'Wren', 'Corvin'];
@@ -63,17 +105,17 @@
     stop(); close(); show('#create'); choice.name ||= pick(ADJ);
     const r = DC.RACES[choice.race], b = DC.BACKGROUNDS[choice.bg], fmt = v => (v > 0 ? '+' + v : v);
     const best = Object.entries(r.apt).filter(([k, v]) => k !== 'all' && v > 0).sort((a, c) => c[1] - a[1]).slice(0, 5), worst = Object.entries(r.apt).filter(([k, v]) => k !== 'all' && v < 0).sort((a, c) => a[1] - c[1]).slice(0, 4);
-    const card = (kind, k, name, pic) => h('button', { class: 'card' + (choice[kind] === k ? ' sel' : ''), 'aria-pressed': choice[kind] === k, onclick: () => { choice[kind] = k; creation(); } }, pic, h('span', {}, name));
-    const seed = $('#seed')?.value || '', gear = b.gear.map(k => DC.ITEMS[k]).filter(d => d.slot !== r.noSlot);
+    const card = (kind, k, name, pic) => h('button', { tip: DC.tip[kind === 'race' ? 'race' : 'background'](k), class: 'card' + (choice[kind] === k ? ' sel' : ''), 'aria-pressed': choice[kind] === k, onclick: () => { choice[kind] = k; creation(); } }, pic, h('span', {}, name));
+    const seed = $('#seed')?.value || '', gear = b.gear.filter(k => DC.ITEMS[k].slot !== r.noSlot), apts = list => list.map(([k, v], i) => [i ? ', ' : '', h('span', { class: 'has', tip: [[DC.SKILLS[k], 'head'], DC.SKILL_INFO[k]] }, `${DC.SKILLS[k]} ${fmt(v)}`)]);
     fill($('#create'), 
       h('div', { class: 'cols' },
         h('section', {}, h('h2', {}, 'Race'), h('div', { class: 'grid' }, Object.entries(DC.RACES).map(([k, x]) => card('race', k, x.name, icon(x.spr, '', 'pic')))),
           h('h2', {}, 'Background'), h('div', { class: 'grid bgs' }, Object.entries(DC.BACKGROUNDS).map(([k, x]) => { const d = DC.ITEMS[{ monk: 'robe', pyromancer: 'tome', cryomancer: 'tome', necromancer: 'tome', arcanist: 'tome' }[k] || x.gear[0]]; const t = d.cat === 'tome' ? { pyromancer: 'sepia(1) hue-rotate(330deg) saturate(3)', cryomancer: 'sepia(1) hue-rotate(160deg) saturate(2.5)', necromancer: 'sepia(1) hue-rotate(230deg) saturate(2.5)', arcanist: 'sepia(1) hue-rotate(270deg) saturate(3)' }[k] : d.tint || ''; return card('bg', k, x.name, icon(d.spr, t, 'pic small')); }))),
         h('aside', {}, icon(r.spr, '', 'portrait'), h('h2', {}, `${r.name} ${b.name}`), h('p', {}, r.blurb), h('p', { class: 'gold' }, r.perk), h('p', {}, b.blurb),
-          h('p', {}, `Str ${r.str + b.str}   Dex ${r.dex + b.dex}   Int ${r.int + b.int}`),
+          h('p', {}, ['Str', 'Dex', 'Int'].map(k => [h('span', { class: 'has', tip: [DC.STAT_INFO[k]] }, `${k} ${r[k.toLowerCase()] + b[k.toLowerCase()]}`), '   '])),
           h('p', {}, h('b', {}, DC.ABILITIES[r.ability].name + ': '), DC.ABILITIES[r.ability].desc),
-          best.length > 0 && h('p', { class: 'good' }, 'Learns fast: ' + best.map(([k, v]) => `${DC.SKILLS[k]} ${fmt(v)}`).join(', ')), worst.length > 0 && h('p', { class: 'bad' }, 'Struggles: ' + worst.map(([k, v]) => `${DC.SKILLS[k]} ${fmt(v)}`).join(', ')),
-          h('p', {}, 'Starts with: ' + gear.map(d => d.name).join(', ')), b.god && h('p', { class: 'god' }, 'Follows ' + DC.GODS[b.god].name),
+          best.length > 0 && h('p', { class: 'good' }, 'Learns fast: ', apts(best)), worst.length > 0 && h('p', { class: 'bad' }, 'Struggles: ', apts(worst)),
+          h('p', {}, 'Starts with: ', [...gear, ...b.cons.map(c => c[0])].map((k, i) => [i ? ', ' : '', h('span', { class: 'has', tip: DC.tip.kind(k) }, (DC.ITEMS[k].cat === 'armour' || DC.ITEMS[k].cat === 'weapon' ? '' : DC.ITEMS[k].cat + ' of ') + DC.ITEMS[k].name)])), b.god && h('p', { class: 'god' }, 'Follows ', h('span', { class: 'has', tip: DC.tip.god(b.god) }, DC.GODS[b.god].name)),
           h('label', {}, 'Name ', h('input', { id: 'pname', maxlength: 18, value: choice.name, oninput: e => (choice.name = e.target.value) })), h('label', {}, 'Seed ', h('input', { id: 'seed', maxlength: 12, placeholder: 'random', value: seed, inputmode: 'numeric' })),
           h('div', { class: 'row' }, h('button', { onclick: title }, 'Back'), h('button', { onclick: () => { choice.race = pick(Object.keys(DC.RACES)); choice.bg = pick(Object.keys(DC.BACKGROUNDS)); creation(); } }, 'Surprise me'), h('button', { class: 'go', onclick: start }, 'Descend')))));
   }
@@ -84,28 +126,28 @@
     if (!store.get('helped', false)) { store.set('helped', true); help(); }
   }
   function resume(json) { try { begin(DC.Game.load(json)); } catch (e) { console.error(e); if (!(e instanceof DC.OldSave)) store.del('save'); title(); } }
-  function begin(g) { stop(); close(); ui.ended = false; ui.target = null; ui.g = g; ui.logged = Math.max(0, g.log.length - 8); fill($('#log')); view.reset(); show('#play'); refresh(); }
+  function begin(g) { stop(); close(); ui.ended = false; ui.target = null; ui.g = g; ui.logged = Math.max(0, g.log.length - 8); fill($('#log')); view.reset(); show('#play'); hintSync(); refresh(); }
   function save() { const g = ui.g; if (g && !g.over) store.set('save', g.save()); }
 
   // ---- side panel and log ----
-  const bar = (cls, v, max, label) => h('div', { class: 'bar ' + cls }, h('i', { style: `width:${Math.max(0, Math.min(100, (v / max) * 100))}%` }), h('span', {}, `${label} ${Math.max(0, v)}/${max}`));
+  const bar = (cls, v, max, label) => h('div', { class: 'bar ' + cls, tip: [DC.STAT_INFO[cls]] }, h('i', { style: `width:${Math.max(0, Math.min(100, (v / max) * 100))}%` }), h('span', {}, `${label} ${Math.max(0, v)}/${max}`));
   function refresh() {
     const g = ui.g; if (!g) return;
     const p = g.p, r = DC.RACES[p.race], ab = DC.ABILITIES[r.ability], a = g.attackStats(true), foes = g.hostiles().sort((x, y) => cheb(x, p) - cheb(y, p)), spells = g.spells();
-    const st = Object.entries({ might: 'Might', haste: 'Haste', stone: 'Stoneskin', rime: 'Rime mail', brill: 'Brilliant', pois: 'Poisoned', conf: 'Confused', slow: 'Slowed', root: 'Stuck', drain: 'Drained', mute: 'Silenced', dim: 'Dimmed', redhour: 'Red Hour', daybreak: 'Daybreak', vanish: 'Unseen', marked: 'Marked Hour', bulwark: 'Bulwark', thorns: 'Earth Stands', perfect: 'Perfect Hour', lichdom: 'Lichdom', static: 'Static', tempest: 'Tempest', reshape: DC.MUTATIONS[p.shape]?.name || 'Reshaped' }).filter(([k]) => p.st[k]);
-    const stat = (k, v, tip) => h('div', { title: tip }, h('b', {}, k), ' ' + v);
+    const st = Object.keys(DC.STATUS).filter(k => p.st[k]);
+    const stat = (k, v) => h('div', { tip: [DC.STAT_INFO[k]] }, h('b', {}, k), ' ' + v);
     fill($('#who'), h('div', { class: 'id' }, icon(r.spr, '', 'face'), h('div', {}, h('strong', {}, p.name), h('div', {}, `${r.name} ${DC.BACKGROUNDS[p.bg].name}`), h('div', { class: 'dim' }, `Level ${p.lvl}, turn ${g.turn}`))),
       bar('hp', p.hp, g.maxHp(), 'HP'), bar('mp', p.mp, g.maxMp(), 'MP'), bar('xp', p.xp - DC.xpFor(p.lvl), DC.xpFor(p.lvl + 1) - DC.xpFor(p.lvl), 'XP'),
-      h('div', { class: 'stats' }, stat('AC', g.ac(), 'Reduces physical damage'), stat('EV', g.ev(), 'Dodges attacks'), stat('SH', Math.round(g.blockChance() * 100) + '%', 'Chance to block'), stat('Str', g.stat('str')), stat('Dex', g.stat('dex')), stat('Int', g.stat('int')), stat('Dmg', Math.round(a.base * a.mult + a.bonus), 'Maximum weapon damage'), stat('Spd', (a.delay / 100).toFixed(2), 'Turns per attack'), stat('Gold', p.gold)),
-      p.statPts > 0 && h('div', { class: 'raise' }, 'Raise by 2: ', ['str', 'dex', 'int'].map(k => h('button', { onclick: () => { g.raiseStat(k); refresh(); } }, DC.PROPS[k]))),
-      h('div', { class: 'sts' }, st.map(([k, n]) => h('span', { class: ['pois', 'conf', 'slow', 'root', 'drain', 'mute', 'dim'].includes(k) ? 'bad' : 'good' }, `${n} ${p.st[k]}`))));
+      h('div', { class: 'stats' }, stat('AC', g.ac()), stat('EV', g.ev()), stat('SH', Math.round(g.blockChance() * 100) + '%'), stat('Str', g.stat('str')), stat('Dex', g.stat('dex')), stat('Int', g.stat('int')), stat('Dmg', Math.round(a.base * a.mult + a.bonus)), stat('Spd', (a.delay / 100).toFixed(2)), stat('Gold', p.gold)),
+      p.statPts > 0 && h('div', { class: 'raise' }, 'Raise by 2: ', ['str', 'dex', 'int'].map(k => h('button', { tip: [DC.STAT_INFO[cap(k)]], onclick: () => { g.raiseStat(k); refresh(); } }, DC.PROPS[k]))),
+      h('div', { class: 'sts' }, st.map(k => h('span', { class: DC.STATUS[k][2] ? 'bad' : 'good', tip: () => DC.tip.status(g, k) }, `${k === 'reshape' ? DC.MUTATIONS[p.shape]?.name || 'Reshaped' : DC.STATUS[k][0]} ${p.st[k]}`))));
     fill($('#acts'), 
-      p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), title: 'Fire at the nearest enemy (f)' }, h('kbd', {}, 'f'), a.w.skill === 'throwing' ? 'Throw' : 'Fire bow') : null,
-      ...spells.slice(0, 9).map((k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `sp ${s.school}` + (p.mp < s.mp ? ' off' : ''), title: `${s.desc} Fail ${g.failChance(k)}%`, onclick: () => castSpell(k) }, h('kbd', {}, i + 1), s.name, h('small', {}, `${s.mp}mp`)); }),
-      h('button', { class: p.cd ? 'off' : '', title: ab.desc, onclick: () => act('a') }, h('kbd', {}, 'a'), ab.name, p.cd ? h('small', {}, p.cd) : null),
-      p.god ? h('button', { class: p.piety < 25 ? 'off' : '', title: `${DC.GODS[p.god].name}. ${DC.GODS[p.god].passive} ${DC.GODS[p.god].power}: ${DC.GODS[p.god].desc} Costs 25 piety.`, onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : null,
-      p.god ? h('button', { class: p.piety < 70 ? 'off' : '', title: `${DC.GODS[p.god].big}: ${DC.GODS[p.god].bigDesc} Needs 70 piety, costs 50.`, onclick: () => act('V') }, h('kbd', {}, 'V'), DC.GODS[p.god].big) : '');
-    fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), title: describeMon(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
+      p.equip.weapon?.k && a.w.range ? h('button', { onclick: () => act('f'), tip: () => [['Shoot or throw', 'head'], 'At the nearest enemy.', ...DC.tip.item(g, p.equip.weapon).slice(0, -1).map((l, i) => (i ? l : [l[0], 'gold']))] }, h('kbd', {}, 'f'), a.w.skill === 'throwing' ? 'Throw' : 'Fire bow') : null,
+      ...spells.slice(0, 9).map((k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `sp ${s.school}` + (p.mp < s.mp ? ' off' : ''), tip: () => DC.tip.spell(g, k), onclick: () => castSpell(k) }, h('kbd', {}, i + 1), s.name, h('small', {}, `${s.mp}mp`)); }),
+      h('button', { class: p.cd ? 'off' : '', tip: () => DC.tip.ability(r.ability, p.cd), onclick: () => act('a') }, h('kbd', {}, 'a'), ab.name, p.cd ? h('small', {}, p.cd) : null),
+      p.god ? h('button', { class: p.piety < 25 ? 'off' : '', tip: () => [...DC.tip.power(g), `Always: ${DC.GODS[p.god].passive}`], onclick: () => act('v') }, h('kbd', {}, 'v'), DC.GODS[p.god].power, h('small', {}, `${Math.floor(p.piety)}%`)) : null,
+      p.god ? h('button', { class: p.piety < 70 ? 'off' : '', tip: () => DC.tip.power(g, true), onclick: () => act('V') }, h('kbd', {}, 'V'), DC.GODS[p.god].big) : '');
+    fill($('#foes'), ...foes.slice(0, 7).map(m => { const d = g.def(m); return h('div', { class: 'foe' + (d.unique ? ' uniq' : ''), onmouseenter: () => (view.hover = { x: m.x, y: m.y }), tip: () => monTip(m) }, icon(d.spr, d.tint || ''), h('div', {}, d.name, h('div', { class: 'mini' }, h('i', { style: `width:${(m.hp / m.max) * 100}%` }))), h('small', {}, d.inert ? '' : m.state === 'sleep' ? 'asleep' : m.st.fear || m.state === 'flee' ? 'fleeing' : m.state === 'wander' ? 'unaware' : danger(m))); }));
     const boss = foes.find(m => g.def(m).unique); $('#boss').hidden = !boss; if (boss) fill($('#boss'), h('span', {}, g.def(boss).name), h('div', {}, h('i', { style: `width:${(boss.hp / boss.max) * 100}%` })));
     const flee = g.quest.orb && !g.over; $('#place').classList.toggle('flee', flee);
     $('#place').textContent = flee ? `The Orb is yours. RUN! ${g.depth - 10} floor${g.depth > 11 ? 's' : ''} to the gate.` : DC.placeTitle(g.place) + (g.plan.needs && g.lichDead ? `   Runes ${g.quest.runes.length}/${g.plan.needs}` : '') + (g.lv.tide ? `   Tide ${g.lv.tide.high ? 'high' : 'low'}, turns in ${Math.max(1, g.lv.tide.next - g.turn)}` : '');
@@ -115,7 +157,7 @@
     while (log.childElementCount > 120) log.firstChild.remove();
     if (fresh.length) log.scrollTop = log.scrollHeight;
     for (const c of ['boss', 'art', 'depth', 'god', 'bad', 'good', 'kill', 'hurt', 'hit', 'gold', 'item', 'skill', 'warn']) if (cues.has(c)) { snd.cue(c); break; }
-    view.minimap(g);
+    view.minimap(g); hintSync();
     if (g.over && !ui.ended) ending();
   }
   const danger = m => { const d = ui.g.def(m); if (d.lethal) return 'DEADLY'; const r = (d.hd + (d.unique ? 3 : 0)) / (ui.g.p.lvl + 1); return r > 1.25 ? 'deadly' : r > 0.8 ? 'dangerous' : r > 0.45 ? 'fair' : 'easy'; };
@@ -129,7 +171,7 @@
     const g = ui.g, i = idx(x, y); if (x < 0 || y < 0 || x >= W || y >= DC.H || !g.lv.seen[i]) return 'Unexplored.';
     const out = [], m = g.vis[i] && lookAt(x, y);
     if (x === g.p.x && y === g.p.y) out.push(`${g.p.name}. Still alive.`); if (m) out.push(m.hidden ? 'A treasure chest.' : describeMon(m));
-    for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.');
+    for (const o of g.lv.items) if (o.x === x && o.y === y) out.push(cap(g.itemName(o.item)) + '.', ...(ui.target?.look ? DC.itemLines(g, o.item).map(l => (Array.isArray(l) ? l[0] : l)) : []));
     const tele = g.telegraphs.find(t => t.cells.some(c => c[0] === x && c[1] === y)); if (tele) out.push(tele.what || 'A grave-circle, about to erupt!');
     const grave = g.lv.graves?.find(q => q.at === i); if (grave) out.push(['A grave. It will open if something living dies near it.', 'An open grave. Step on it to fill it in.', 'A grave, filled in for good.'][grave.open]);
     const trap = g.lv.traps?.find(q => q.at === i && q.seen); if (trap) out.push(cap(DC.TRAPS[trap.kind].name) + '. Auto-explore walks round it.');
@@ -144,22 +186,21 @@
   function inventory() {
     const g = ui.g, p = g.p, order = ['weapon', 'armour', 'ring', 'amulet', 'potion', 'scroll', 'tome'];
     p.inv.sort((a, b) => order.indexOf(DC.ITEMS[a.k].cat) - order.indexOf(DC.ITEMS[b.k].cat));
-    const info = h('div', { class: 'info' }, 'Click or press a letter to use an item. Right-click to drop it.');
-    const tell = it => { const c = p.equip[DC.ITEMS[it.k].slot]; fill(info, h('b', {}, cap(g.itemName(it))), ...g.itemInfo(it).map(t => h('div', {}, t)), ...(c && c !== it ? [h('div', { class: 'dim' }, `Now wearing: ${g.itemName(c)}. ${g.itemInfo(c).join('; ')}`)] : [])); };
+    const info = h('div', { class: 'info' }, 'Hover an item to see what it does. Click it or press its letter to use it. Right-click to drop it.');
     const doIt = fn => { close(); fn(); after(); };
-    const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), onmouseenter: () => tell(it), onfocus: () => tell(it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
+    const row = (it, key, click, drop) => h('button', { class: 'it' + (it.art ? ' art' : it.brand || it.ego ? ' ego' : ''), tip: () => DC.tip.item(g, it), onclick: click, oncontextmenu: e => { e.preventDefault(); drop?.(); } }, h('kbd', {}, key), itemIcon(it), cap(g.itemName(it)));
     const use = it => doIt(() => g.use(it));
     open('Inventory', h('div', { class: 'inv' }, h('div', {}, h('h3', {}, 'Worn (click to remove)'), ['weapon', 'body', 'shield', 'helm', 'boots', 'ring', 'amulet'].map(s => p.equip[s] ? row(p.equip[s], '', () => doIt(() => g.unequip(s))) : h('div', { class: 'it none' }, cap(s) + ': none')), info),
       h('div', { class: 'bag' }, h('h3', {}, `Bag (${p.inv.length}/${DC.BAG})`), p.inv.length ? p.inv.map((it, i) => row(it, LET[i], () => use(it), () => doIt(() => g.drop(it)))) : 'Empty.')), k => { const i = LET.indexOf(k); if (k.length === 1 && p.inv[i]) use(p.inv[i]); }, 'wide');
   }
   function spellWin() {
     const g = ui.g, list = g.spells(), all = Object.entries(DC.SPELLS).filter(([k, s]) => !list.includes(k) && (g.p.skills[s.school] > 0 || !list.length)).slice(0, 8);
-    const row = (k, i) => { const s = DC.SPELLS[k]; return h('button', { class: `it sp ${s.school}`, onclick: () => { close(); castSpell(k); } }, h('kbd', {}, LET[i]), h('b', {}, s.name), h('span', { class: 'grow' }, s.desc), h('small', {}, `${s.mp}mp, fail ${g.failChance(k)}%`)); };
-    open('Spells', h('div', {}, list.length ? list.map(row) : h('p', {}, 'You know no spells. Find a tome to begin a school of magic.'), all.length ? h('h3', {}, 'Not yet learned') : null, all.map(([, s]) => h('div', { class: 'it none' }, `${s.name}: ${DC.SKILLS[s.school]} ${DC.TIER_SKILL[s.tier]}. ${s.desc}`))), k => { const i = LET.indexOf(k); if (k.length === 1 && list[i]) { close(); castSpell(list[i]); } });
+    const row = (k, i) => { const s = DC.SPELLS[k]; return h('button', { tip: () => DC.tip.spell(g, k), class: `it sp ${s.school}`, onclick: () => { close(); castSpell(k); } }, h('kbd', {}, LET[i]), h('b', {}, s.name), h('span', { class: 'grow' }, s.desc), h('small', {}, `${s.mp}mp, fail ${g.failChance(k)}%`)); };
+    open('Spells', h('div', {}, list.length ? list.map(row) : h('p', {}, 'You know no spells. Find a tome to begin a school of magic.'), all.length ? h('h3', {}, 'Not yet learned') : null, all.map(([k, s]) => h('div', { class: 'it none', tip: () => DC.tip.spell(g, k) }, `${s.name}: ${DC.SKILLS[s.school]} ${DC.TIER_SKILL[s.tier]}. ${s.desc}`))), k => { const i = LET.indexOf(k); if (k.length === 1 && list[i]) { close(); castSpell(list[i]); } });
   }
   function skillWin() {
     const g = ui.g, p = g.p;
-    const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; skillWin(); } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
+    const row = k => { const f = p.focus[k], apt = g.apt(k); return h('button', { tip: () => DC.tip.skill(g, k), class: 'it sk' + (f === 'on' ? ' foc' : f === 'off' ? ' offed' : ''), onclick: () => { p.focus[k] = f === 'on' ? 'off' : f === 'off' ? undefined : 'on'; skillWin(); } }, h('b', {}, p.skills[k]), h('span', { class: 'grow' }, DC.SKILLS[k]), h('div', { class: 'mini' }, h('i', { style: `width:${Math.min(100, (p.sxp[k] / g.skillCost(k)) * 100)}%` })), h('small', {}, `apt ${apt > 0 ? '+' : ''}${apt}`), h('small', {}, f === 'on' ? 'focused' : f === 'off' ? 'off' : 'auto')); };
     open('Skills', h('div', {}, h('p', { class: 'dim' }, 'XP goes to the skills you use. Click to focus a skill (it trains even unused), again to switch it off.'), h('div', { class: 'two' }, Object.keys(DC.SKILLS).map(row))), null, 'wide');
   }
   // Goes to another place floor by floor. Stops when something comes into view.
@@ -184,8 +225,8 @@
     open('Places', h('div', { class: 'places' }, g.deep && g.plan.needs > 0 && h('p', { class: 'dim' }, `Runes: ${g.quest.runes.length ? g.quest.runes.map(r => DC.PLACES[r].rune).join(', ') : 'none yet'}. The last door wants ${g.plan.needs}.`), h('p', { class: 'dim' }, 'Click or press a letter to go there. You stop when an enemy comes into view.'), list), k => keys[k]?.(), 'wide');
   }
   function charWin() {
-    const g = ui.g, p = g.p, res = ['rF', 'rC', 'rP', 'rN'].map(k => `${DC.PROPS[k]} ${g.prop(k)}`), god = p.god && DC.GODS[p.god];
-    open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res.join(', ')), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
+    const g = ui.g, p = g.p, res = ['rF', 'rC', 'rP', 'rN'].map((k, i) => { const v = g.prop(k); return [i ? ', ' : '', h('span', { class: 'has', tip: [[DC.PROPS[k], 'head'], v ? cap(DC.PROP_INFO[k](v)) : 'No resistance. You take the full effect.'] }, `${DC.PROPS[k]} ${v}`)]; }), god = p.god && DC.GODS[p.god];
+    open('Character', h('div', {}, h('p', {}, `${p.name}, level ${p.lvl} ${DC.RACES[p.race].name} ${DC.BACKGROUNDS[p.bg].name}`), h('p', {}, DC.RACES[p.race].perk), h('p', {}, res), h('p', {}, `Encumbrance ${g.enc().toFixed(1)}, stealth ${g.stealth().toFixed(1)}, slaying ${g.prop('slay')}, regeneration ${g.prop('regen')}, kills ${g.kills}`),
       h('p', { class: 'god' }, god ? `${god.name}, piety ${Math.floor(p.piety)}. ${god.passive}` : 'You follow no god. Altars can change that.'),
       god && h('ul', {}, [`${god.power} (v, costs 25): ${god.desc}`, `${god.big} (V, needs 70, costs 50): ${god.bigDesc}`, `Likes: ${god.like}`, `Dislikes: ${god.dislike}`].map(t => h('li', {}, t))),
       p.muts?.length > 0 && h('p', {}, 'Mutations: ' + p.muts.map(k => `${DC.MUTATIONS[k].name} (${DC.MUTATIONS[k].desc}${DC.MUTATIONS[k].cost ? `, but ${DC.MUTATIONS[k].cost}` : ''})`).join(', ') + '.'), h('p', { class: 'dim' }, `Seed ${g.seed}`)));
@@ -219,7 +260,7 @@
     setTimeout(() => {
       if (ui.g !== g) return;
       const m = open(win ? 'The dawn is yours' : 'You have died', h('div', { class: 'end' }, h('div', { class: 'endpic' }, win ? icon('i_orb', '', 'portrait') : icon(DC.RACES[p.race].spr, 'grayscale(1)', 'portrait')), h('p', { class: win ? 'good' : 'bad' }, `${p.name} the ${rec.who} ${g.over.cause} on ${DC.placeName(g.place)}, turn ${g.turn}.`), h('p', { class: 'score' }, `Score ${rec.score}`),
-        h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', {}, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `Seed ${g.seed}`),
+        h('p', {}, `Level ${p.lvl}, ${g.kills} kills, ${p.gold} gold. Best skills: ${top.map(([k, v]) => `${DC.SKILLS[k]} ${v}`).join(', ') || 'none'}.`), h('div', { class: 'kills' }, kills.map(([k, n]) => h('span', { tip: [[cap(DC.MONSTERS[k].name), 'head'], `You killed ${n}.`] }, icon(DC.MONSTERS[k].spr, DC.MONSTERS[k].tint || ''), `×${n}`))), !win && unk > 0 && h('p', { class: 'dim' }, `${unk} mending potion${unk > 1 ? 's' : ''} went undrunk.`), h('p', { class: 'dim' }, `Seed ${g.seed}`),
         h('div', { class: 'row' }, h('button', { onclick: () => { ui.ended = false; title(); } }, 'Title'), h('button', { class: 'go', onclick: () => { ui.ended = false; creation(); } }, 'Try again'))));
       m.dismiss = false; m.el.querySelector('.x').remove();
     }, 900);
@@ -337,16 +378,20 @@
     view.zoom = store.get('zoom', 0);
     addEventListener('keydown', onKey); addEventListener('pagehide', save);
     $('#map').addEventListener('click', click);
-    $('#map').addEventListener('mousemove', e => { if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); if (ui.target) return setCursor(x, y); if (view.hover?.x === x && view.hover?.y === y) return; view.hover = { x, y }; $('#tip').textContent = describe(x, y); });
+    $('#map').addEventListener('mousemove', e => { if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); if (ui.target) return setCursor(x, y); if (view.hover?.x === x && view.hover?.y === y) return hintTile(x, y, e); view.hover = { x, y }; hideHint(); $('#tip').textContent = describe(x, y); hintTile(x, y, e); });
     let wheel = 0;
     $('#map').addEventListener('wheel', e => {
       e.preventDefault(); if (!ui.g) return;
       wheel -= e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 6 : 1); // trackpad pinches arrive as small ctrl+wheel steps
       const px = Math.trunc(wheel / 12); if (px) { wheel -= px * 12; zoom(view.size() + Math.max(-12, Math.min(12, px))); }
     }, { passive: false });
-    $('#map').addEventListener('mouseleave', () => { view.hover = null; if (!ui.target) $('#tip').textContent = ''; });
-    $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (ui.target) return endAim(false); if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); open('You see', h('p', {}, describe(x, y))); });
+    $('#map').addEventListener('mouseleave', () => { hideHint(); view.hover = null; if (!ui.target) $('#tip').textContent = ''; });
+    $('#map').addEventListener('contextmenu', e => { e.preventDefault(); if (ui.target) return endAim(false); if (!ui.g) return; const [x, y] = view.toTile(e.clientX, e.clientY); const t = tileTip(x, y); open('You see', t.length ? h('div', { class: 'see' }, t.map(l => h('p', { class: Array.isArray(l) ? l[1] : '' }, Array.isArray(l) ? l[0] : l))) : h('p', {}, describe(x, y))); });
     $('#mini').addEventListener('click', e => { const g = ui.g, r = e.target.getBoundingClientRect(); if (g && !g.over && !g.threats().length) walkTo(Math.floor(((e.clientX - r.left) / r.width) * W), Math.floor(((e.clientY - r.top) / r.height) * DC.H)); });
+    tips.set($('#mini'), ['The map so far. Click it to travel there.']);
+    const KEYS = { o: 'Walks to what you have not seen yet. Stops when an enemy comes into view.', Tab: 'Attacks the nearest enemy, or walks up to it.', r: 'Rests until you are healed or something appears.', i: 'What you wear and carry.', z: 'The spells you know, and the next ones.', m: 'Your skills, and which of them to train.', '>': 'Walks to the stairs down. On the stairs, goes down.', '?': 'How to play, and every key.' };
+    for (const b of document.querySelectorAll('[data-key]')) tips.set(b, [KEYS[b.dataset.key]]);
+    hintBoot();
     for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => { if (!ui.target) act(b.dataset.key); });
     const loop = now => { if (ui.g && !$('#play').hidden) view.draw(ui.g, now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop); title();
